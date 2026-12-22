@@ -2,11 +2,12 @@
 // Everything private (sections, rules, tasks) lives in the private repo; this app only talks to the GitHub API.
 import { GitHub, repoFileRef } from './github.js';
 import { DemoGitHub } from './demo.js';
+import { tr, cfgText, lang, locale, LANGS, setLang } from './i18n.js';
 
 const LS = { token: 'cs.token', repo: 'cs.repo', theme: 'cs.theme', avatar: 'cs.avatar', bg: 'cs.bg', bgPhoto: 'cs.bgPhoto' };
 const BOT = '<!-- content-studio:bot -->';
 const STEPS = ['scout', 'plan', 'build', 'review', 'deliver'];
-const STEP_RU = { scout: 'ищет референсы в Canva', plan: 'раскладывает текст по слайдам', photos_gen: 'генерирует фото через Gemini', build: 'собирает дизайн в Canva', review: 'проверяет дизайн', fix: 'исправляет замечания ревьюера', revise: 'вносит твои правки', deliver: 'готовит превью' };
+const STEP_RU = { scout: tr('ищет референсы в Canva'), plan: tr('раскладывает текст по слайдам'), photos_gen: tr('генерирует фото через Gemini'), build: tr('собирает дизайн в Canva'), review: tr('проверяет дизайн'), fix: tr('исправляет замечания ревьюера'), revise: tr('вносит твои правки'), deliver: tr('готовит превью') };
 const ATTN = ['photos', 'question', 'review', 'error'];
 const S = { gh: null, cfg: null, issues: [], comments: new Map(), demo: false, timer: null, drafts: {} };
 
@@ -63,10 +64,10 @@ function toast(msg, ms = 2600) {
 }
 const ago = (iso) => {
   const s = Math.max(1, Math.round((Date.now() - new Date(iso).getTime()) / 1000));
-  if (s < 60) return 'только что';
-  const m = Math.round(s / 60); if (m < 60) return `${m} мин назад`;
-  const hh = Math.round(m / 60); if (hh < 24) return `${hh} ч назад`;
-  return new Date(iso).toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' });
+  if (s < 60) return tr('только что');
+  const m = Math.round(s / 60); if (m < 60) return tr('{n} мин назад', { n: m });
+  const hh = Math.round(m / 60); if (hh < 24) return tr('{n} ч назад', { n: hh });
+  return new Date(iso).toLocaleDateString(locale(), { day: 'numeric', month: 'short' });
 };
 const plural = (k, a, b, c) => { const m10 = k % 10, m100 = k % 100; return m10 === 1 && m100 !== 11 ? a : m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14) ? b : c; };
 
@@ -82,7 +83,7 @@ const statusOf = (issue) => {
   for (const [k, s] of Object.entries(S.cfg.statuses)) if (issue.labels.some((l) => (l.name || l) === s.label)) return k;
   return 'queued';
 };
-const STATUS_RU = { queued: 'в очереди', working: 'в работе', photos: 'жду фото', question: 'вопрос', review: 'на проверке', done: 'готово', error: 'ошибка', stopped: 'остановлено' };
+const STATUS_RU = { queued: tr('в очереди'), working: tr('в работе'), photos: tr('жду фото'), question: tr('вопрос'), review: tr('на проверке'), done: tr('готово'), error: tr('ошибка'), stopped: tr('остановлено') };
 const STATUS_EMOJI = { queued: '⏳', working: '⚙️', photos: '📸', question: '❓', review: '👀', done: '✅', error: '⚠️', stopped: '⏹' };
 const chip = (st) => h('span', { class: `chip s-${st}` }, `${STATUS_EMOJI[st] || ''} ${STATUS_RU[st] || st}`);
 const studioIssues = () => S.issues.filter((i) => !i.pull_request && typeOf(i));
@@ -142,7 +143,7 @@ async function boot() {
     S.cfg = await S.gh.config();
     await refresh();
   } catch (e) {
-    if (!S.demo && (e.status === 401 || e.status === 404 || e.status === 403)) return renderLogin(`Не получилось подключиться: ${e.message}`);
+    if (!S.demo && (e.status === 401 || e.status === 404 || e.status === 403)) return renderLogin(tr('Не получилось подключиться: {e}', { e: e.message }));
     return renderFatal(e);
   }
   window.addEventListener('hashchange', route);
@@ -214,7 +215,7 @@ const go = (hash) => { location.hash = hash; };
 
 function topbar(title, { back, right } = {}) {
   return h('div', { class: 'topbar' },
-    back ? h('button', { class: 'icon-btn', 'aria-label': 'Назад', onclick: () => (history.length > 1 ? history.back() : go(back)) }, icon('back')) : null,
+    back ? h('button', { class: 'icon-btn', 'aria-label': tr('Назад'), onclick: () => (history.length > 1 ? history.back() : go(back)) }, icon('back')) : null,
     h('h1', null, title),
     right || null);
 }
@@ -223,7 +224,7 @@ function mount(...nodes) { const a = $app(); a.replaceChildren(...nodes); }
 // ---------- home ----------
 function greeting() {
   const hr = new Date().getHours();
-  return hr < 5 ? 'ДОБРОЙ НОЧИ' : hr < 12 ? 'ДОБРОЕ УТРО' : hr < 18 ? 'ДОБРЫЙ ДЕНЬ' : 'ДОБРЫЙ ВЕЧЕР';
+  return hr < 5 ? tr('ДОБРОЙ НОЧИ') : hr < 12 ? tr('ДОБРОЕ УТРО') : hr < 18 ? tr('ДОБРЫЙ ДЕНЬ') : tr('ДОБРЫЙ ВЕЧЕР');
 }
 
 function renderHome() {
@@ -235,9 +236,9 @@ function renderHome() {
   const head = h('div', { class: 'card span-2 span-3-lg tap center-v', onclick: () => go('#/new') },
     h('div', { class: 'row', style: 'gap:12px' },
       h('div', { class: 'grow', style: 'min-width:0' },
-        h('div', { class: 'stepper' }, h('span', { class: 'num' }, String(open.length)), h('span', { class: 'unit' }, plural(open.length, 'задача', 'задачи', 'задач')))),
-      h('button', { class: 'btn grad head-btn', onclick: (e) => { e.stopPropagation(); go('#/new'); } }, 'Кинуть текст')));
-  const me = h('div', { class: 'card square tap desk-only', onclick: () => go('#/settings'), 'aria-label': 'Настройки' }, avatarEl());
+        h('div', { class: 'stepper' }, h('span', { class: 'num' }, String(open.length)), h('span', { class: 'unit' }, plural(open.length, tr('задача'), tr('задачи'), tr('задач'))))),
+      h('button', { class: 'btn grad head-btn', onclick: (e) => { e.stopPropagation(); go('#/new'); } }, tr('Кинуть текст'))));
+  const me = h('div', { class: 'card square tap desk-only', onclick: () => go('#/settings'), 'aria-label': tr('Настройки') }, avatarEl());
 
   const live = liveCard(working[0], working.length);
 
@@ -248,36 +249,36 @@ function renderHome() {
     return h('div', { class: 'card pad-lg tap', onclick: () => go(`#/s/${t.key}`) },
       h('div', { class: 'kebab' }, h('i'), h('i'), h('i')),
       h('div', { class: `folder ${folderClass(t)}` }),
-      h('div', { class: 'eyebrow', style: 'margin-top:22px' }, fresh ? 'ЖДЁТ ТЕБЯ' : 'РАЗДЕЛ'),
-      h('div', { class: 'big', style: 'font-size:clamp(21px,5.4vw,34px);white-space:pre-line' }, t.shortName || t.label),
+      h('div', { class: 'eyebrow', style: 'margin-top:22px' }, fresh ? tr('ЖДЁТ ТЕБЯ') : tr('РАЗДЕЛ')),
+      h('div', { class: 'big', style: 'font-size:clamp(21px,5.4vw,34px);white-space:pre-line' }, cfgText(t.shortName || t.label)),
       h('div', { class: 'counts' },
-        h('span', { title: 'в работе' }, icon('gearSm'), String(c('working') + c('queued'))),
-        h('span', { title: 'на проверке' }, icon('eye'), String(c('review') + c('photos') + c('question'))),
-        h('span', { title: 'готово' }, icon('check'), String(c('done')))));
+        h('span', { title: tr('в работе') }, icon('gearSm'), String(c('working') + c('queued'))),
+        h('span', { title: tr('на проверке') }, icon('eye'), String(c('review') + c('photos') + c('question'))),
+        h('span', { title: tr('готово') }, icon('check'), String(c('done')))));
   });
   // the plus tile only fills the hole an odd number of sections leaves in the grid
-  const plusTile = S.cfg.types.length % 2 ? h('div', { class: 'card square tap', onclick: () => go('#/new'), 'aria-label': 'Новая задача' }, h('div', { class: 'plus' })) : null;
+  const plusTile = S.cfg.types.length % 2 ? h('div', { class: 'card square tap', onclick: () => go('#/new'), 'aria-label': tr('Новая задача') }, h('div', { class: 'plus' })) : null;
 
   const attn = attention.slice(0, 4).map((i) => {
     const st = statusOf(i);
-    const verb = { photos: 'нужны фото — промпты уже готовы', question: 'у агента вопрос', review: 'готово, **посмотри и ответь**', error: 'что-то сломалось, **нужен повтор**' }[st];
+    const verb = { photos: tr('нужны фото — промпты уже готовы'), question: tr('у агента вопрос'), review: tr('готово, **посмотри и ответь**'), error: tr('что-то сломалось, **нужен повтор**') }[st];
     return h('div', { class: 'card span-2 span-2-lg pad-lg tap center-v', onclick: () => go(`#/t/${i.number}`) },
-      h('div', { class: 'eyebrow' }, sun(), `${STATUS_RU[st]} · ${(typeOf(i).shortName || typeOf(i).label).replace(/\n/g, ' ')}`),
+      h('div', { class: 'eyebrow' }, sun(), `${STATUS_RU[st]} · ${cfgText(typeOf(i).shortName || typeOf(i).label).replace(/\n/g, ' ')}`),
       h('p', { class: 'lead' }, h('b', null, i.title), ' — ', rich(verb)));
   });
   if (!attention.length && !working.length) {
     attn.push(h('div', { class: 'card span-2 span-2-lg pad-lg center-v' },
       h('div', { class: 'eyebrow' }, sun(), greeting()),
-      h('p', { class: 'lead' }, 'Агент свободен. ', h('b', null, 'Выбери раздел и кинь текст'), ' — референсы, план, сборку и проверку он сделает сам.')));
+      h('p', { class: 'lead' }, tr('Агент свободен. '), h('b', null, tr('Выбери раздел и кинь текст')), tr(' — референсы, план, сборку и проверку он сделает сам.'))));
   }
 
   const recent = all.slice(0, 6);
   const recentCard = recent.length ? h('div', { class: 'card span-all pad-lg' },
-    h('div', { class: 'eyebrow' }, 'ПОСЛЕДНИЕ ЗАДАЧИ'),
+    h('div', { class: 'eyebrow' }, tr('ПОСЛЕДНИЕ ЗАДАЧИ')),
     h('div', { class: 'list mt' }, recent.map(taskRow))) : null;
 
   mount(
-    topbar(h('span', null, 'Студия', h('span', { class: 'soft' }, ' контента')), { right: h('button', { class: 'icon-btn phone-only', style: 'padding:0;overflow:hidden', 'aria-label': 'Настройки', onclick: () => go('#/settings') }, avatarEl('sm')) }),
+    topbar(h('span', null, tr('Студия'), h('span', { class: 'soft' }, tr(' контента'))), { right: h('button', { class: 'icon-btn phone-only', style: 'padding:0;overflow:hidden', 'aria-label': tr('Настройки'), onclick: () => go('#/settings') }, avatarEl('sm')) }),
     h('div', { class: 'grid' }, head, me, live, ...sections, plusTile, ...attn, recentCard),
   );
 }
@@ -285,21 +286,21 @@ function renderHome() {
 function liveCard(issue, count) {
   const now = new Date();
   const hh = now.getHours(); const mm = String(now.getMinutes()).padStart(2, '0');
-  const clock = h('div', { class: 'clock' }, `${hh}:${mm}`, h('small', null, now.toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' }).replace('.', '')));
+  const clock = h('div', { class: 'clock' }, `${hh}:${mm}`, h('small', null, now.toLocaleDateString(locale(), { day: 'numeric', month: 'short' }).replace('.', '')));
   let sheet;
   if (issue) {
     const p = progressOf(issue.number);
     const stage = p ? p.stage : (statusOf(issue) === 'queued' ? null : 'scout');
     const idx = stage ? Math.max(0, STEPS.indexOf(['fix', 'revise'].includes(stage) ? 'build' : stage)) : -1;
     sheet = h('div', { class: 'sheet' },
-      h('div', { class: 'eyebrow' }, sun(), stage ? 'АГЕНТ СЕЙЧАС' : 'В ОЧЕРЕДИ'),
-      h('p', { class: 'lead', style: 'margin-top:8px;color:#8a8a90' }, stage ? STEP_RU[stage] : 'скоро начнёт', ': ', h('b', { style: 'color:#0b0b0c' }, issue.title)),
+      h('div', { class: 'eyebrow' }, sun(), stage ? tr('АГЕНТ СЕЙЧАС') : tr('В ОЧЕРЕДИ')),
+      h('p', { class: 'lead', style: 'margin-top:8px;color:#8a8a90' }, stage ? STEP_RU[stage] : tr('скоро начнёт'), ': ', h('b', { style: 'color:#0b0b0c' }, issue.title)),
       h('div', { class: 'steps' }, STEPS.map((s, i) => h('i', { class: i < idx ? 'on' : i === idx ? 'now' : '' }))),
-      count > 1 ? h('div', { class: 'small muted mt-s' }, `и ещё ${count - 1} в очереди`) : null);
+      count > 1 ? h('div', { class: 'small muted mt-s' }, tr('и ещё {n} в очереди', { n: count - 1 })) : null);
   } else {
     sheet = h('div', { class: 'sheet' },
       h('div', { class: 'eyebrow' }, sun(), greeting()),
-      h('p', { class: 'lead', style: 'margin-top:8px;color:#8a8a90' }, 'Сейчас ', h('b', { style: 'color:#0b0b0c' }, 'никто не работает'), ' — можно кидать новый текст :)'));
+      h('p', { class: 'lead', style: 'margin-top:8px;color:#8a8a90' }, tr('Сейчас '), h('b', { style: 'color:#0b0b0c' }, tr('никто не работает')), tr(' — можно кидать новый текст :)')));
   }
   return h('div', { class: 'card live span-2 tap', onclick: () => (issue ? go(`#/t/${issue.number}`) : go('#/new')) }, h('div', { class: 'wash' }), clock, sheet);
 }
@@ -320,17 +321,17 @@ function renderSection(key) {
   if (!t) return go('#/');
   const its = studioIssues().filter((i) => typeOf(i) === t);
   mount(
-    topbar(t.label, { back: '#/' }),
+    topbar(cfgText(t.label), { back: '#/' }),
     h('div', { class: 'stack' },
       h('div', { class: 'card pad-lg' },
         h('div', { class: 'row', style: 'align-items:flex-end;gap:18px;flex-wrap:wrap' },
           h('div', { class: `folder ${folderClass(t)}` }),
           h('div', { class: 'grow', style: 'min-width:180px' },
-            h('div', { class: 'eyebrow' }, 'РАЗДЕЛ'),
-            h('div', { class: 'big' }, t.label))),
-        h('p', { class: 'lead' }, t.formDescription),
-        h('button', { class: 'btn grad block mt', onclick: () => go(`#/new/${t.key}`) }, h('span', { class: 'plus sm', style: 'filter:none;transform:scale(.6)' }), 'Новая задача')),
-      its.length ? h('div', { class: 'list' }, its.map(taskRow)) : h('div', { class: 'card empty' }, 'Здесь пока пусто.')));
+            h('div', { class: 'eyebrow' }, tr('РАЗДЕЛ')),
+            h('div', { class: 'big' }, cfgText(t.label)))),
+        h('p', { class: 'lead' }, cfgText(t.formDescription)),
+        h('button', { class: 'btn grad block mt', onclick: () => go(`#/new/${t.key}`) }, h('span', { class: 'plus sm', style: 'filter:none;transform:scale(.6)' }), tr('Новая задача'))),
+      its.length ? h('div', { class: 'list' }, its.map(taskRow)) : h('div', { class: 'card empty' }, tr('Здесь пока пусто.'))));
 }
 
 // ---------- new task ----------
@@ -341,72 +342,72 @@ function renderNew(typeKey) {
   const typeSeg = h('div', { class: `seg ${S.cfg.types.length % 2 ? '' : 'two'}` }, S.cfg.types.map((x) => h('button', {
     class: `opt ${t === x ? 'on' : ''}`,
     onclick: () => { S.drafts[x.key] = { ...d, format: null, spanish: null, photosMode: d.photosPicked ? d.photosMode : null }; history.replaceState(null, '', `#/new/${x.key}`); renderNew(x.key); },
-  }, x.label)));
+  }, cfgText(x.label))));
 
   if (!t) {
-    mount(topbar('Новая задача', { back: '#/' }),
+    mount(topbar(tr('Новая задача'), { back: '#/' }),
       h('div', { class: 'stack' },
-        h('div', { class: 'card pad-lg' }, h('div', { class: 'eyebrow' }, sun(), 'КУДА КИДАЕМ ТЕКСТ?'), h('div', { class: 'mt' }, typeSeg))));
+        h('div', { class: 'card pad-lg' }, h('div', { class: 'eyebrow' }, sun(), tr('КУДА КИДАЕМ ТЕКСТ?')), h('div', { class: 'mt' }, typeSeg))));
     return;
   }
   const field = (id) => t.fields.find((f) => f.id === id);
   const dropdown = (id, key) => {
     const f = field(id); if (!f) return null;
     if (!d[key]) d[key] = f.options[f.default || 0];
-    return h('div', { class: 'field' }, h('label', null, f.label),
-      h('div', { class: `seg ${f.options.length === 2 ? 'two' : ''}` }, f.options.map((o) => h('button', { class: `opt ${d[key] === o ? 'on' : ''}`, onclick: () => { d[key] = o; renderNew(typeKey); } }, o))));
+    return h('div', { class: 'field' }, h('label', null, cfgText(f.label)),
+      h('div', { class: `seg ${f.options.length === 2 ? 'two' : ''}` }, f.options.map((o) => h('button', { class: `opt ${d[key] === o ? 'on' : ''}`, onclick: () => { d[key] = o; renderNew(typeKey); } }, cfgText(o)))));
   };
 
   // date stepper
   const dateNum = h('span', { class: 'num' }, d.date);
   const shift = (k) => { d.date = shiftDate(d.date, k); dateNum.textContent = d.date; };
   const dateCard = h('div', { class: 'card' },
-    h('div', { class: 'eyebrow' }, 'ДАТА ПУБЛИКАЦИИ'),
+    h('div', { class: 'eyebrow' }, tr('ДАТА ПУБЛИКАЦИИ')),
     h('div', { class: 'stepper mt-s' }, dateNum, h('span', { class: 'unit' }, weekday(d.date)),
-      h('div', { class: 'arrows' }, h('button', { 'aria-label': 'Позже', onclick: () => { shift(1); renderNew(typeKey); } }, icon('up')), h('button', { 'aria-label': 'Раньше', onclick: () => { shift(-1); renderNew(typeKey); } }, icon('down')))));
+      h('div', { class: 'arrows' }, h('button', { 'aria-label': tr('Позже'), onclick: () => { shift(1); renderNew(typeKey); } }, icon('up')), h('button', { 'aria-label': tr('Раньше'), onclick: () => { shift(-1); renderNew(typeKey); } }, icon('down')))));
 
-  const topic = h('input', { class: 'input', placeholder: field('topic')?.placeholder || 'тема', value: d.topic, oninput: (e) => { d.topic = e.target.value; } });
-  const text = h('textarea', { class: 'textarea', placeholder: 'Вставь текст как есть…', oninput: (e) => { d.text = e.target.value; } });
+  const topic = h('input', { class: 'input', placeholder: cfgText(field('topic')?.placeholder) || tr('тема'), value: d.topic, oninput: (e) => { d.topic = e.target.value; } });
+  const text = h('textarea', { class: 'textarea', placeholder: tr('Вставь текст как есть…'), oninput: (e) => { d.text = e.target.value; } });
   text.value = d.text;
-  const notes = h('textarea', { class: 'textarea sm', placeholder: field('notes')?.placeholder || '', oninput: (e) => { d.notes = e.target.value; } });
+  const notes = h('textarea', { class: 'textarea sm', placeholder: cfgText(field('notes')?.placeholder) || '', oninput: (e) => { d.notes = e.target.value; } });
   notes.value = d.notes;
 
   const modes = S.cfg.photoModes;
   const photosField = field('photos_mode');
   if (!d.photosMode) d.photosMode = photosField?.options?.[photosField.default || 0] || modes.prompts;
-  const modeHint = { prompts: 'пришлю из Nano Banana', attached: 'добавлю ниже', generate: 'через Gemini', none: 'возьми из старых макетов' };
+  const modeHint = { prompts: tr('пришлю из Nano Banana'), attached: tr('добавлю ниже'), generate: tr('через Gemini'), none: tr('возьми из старых макетов') };
   const modeSeg = h('div', { class: 'seg two' }, Object.entries(modes).map(([k, label]) => h('button', {
     class: `opt ${d.photosMode === label ? 'on' : ''}`, onclick: () => { d.photosMode = label; d.photosPicked = true; renderNew(typeKey); },
-  }, label.split(' — ')[0].replace(/\s*\(.*\)/, ''), h('small', null, modeHint[k]))));
+  }, cfgText(label).split(' — ')[0].replace(/\s*\(.*\)/, ''), h('small', null, modeHint[k]))));
 
   const photosBox = photoPicker(d.photos, () => renderNew(typeKey));
   const refsField = field('refs');
-  const refsText = h('textarea', { class: 'textarea sm', placeholder: refsField?.placeholder ? `Ссылка Canva или что нравится: ${refsField.placeholder}` : '', oninput: (e) => { d.refsText = e.target.value; } });
+  const refsText = h('textarea', { class: 'textarea sm', placeholder: refsField?.placeholder ? tr('Ссылка Canva или что нравится: {x}', { x: cfgText(refsField.placeholder) }) : '', oninput: (e) => { d.refsText = e.target.value; } });
   refsText.value = d.refsText;
   const refsCard = refsField ? h('div', { class: 'card pad-lg' },
-    h('div', { class: 'eyebrow' }, sun(), 'РЕФЕРЕНСЫ', h('span', { class: 'muted', style: 'text-transform:none;letter-spacing:0;font-weight:500' }, ' — если есть')),
-    h('p', { class: 'lead', style: 'margin:6px 0 14px' }, 'Скинь дизайны, ', h('b', null, 'в стиле которых'), ' хочешь оформление.'),
+    h('div', { class: 'eyebrow' }, sun(), tr('РЕФЕРЕНСЫ'), h('span', { class: 'muted', style: 'text-transform:none;letter-spacing:0;font-weight:500' }, tr(' — если есть'))),
+    h('p', { class: 'lead', style: 'margin:6px 0 14px' }, tr('Скинь дизайны, '), h('b', null, tr('в стиле которых')), tr(' хочешь оформление.')),
     photoPicker(d.refs, () => renderNew(typeKey)),
     h('div', { class: 'mt' }, refsText)) : null;
 
-  const submit = h('button', { class: 'btn grad block', onclick: () => submitNew(t, d, submit) }, icon('send'), 'Отправить агенту');
+  const submit = h('button', { class: 'btn grad block', onclick: () => submitNew(t, d, submit) }, icon('send'), tr('Отправить агенту'));
   mount(
-    topbar('Новая задача', { back: '#/' }),
+    topbar(tr('Новая задача'), { back: '#/' }),
     h('div', { class: 'stack' },
       typeSeg,
       h('div', { class: 'grid' },
         h('div', { class: 'span-2 span-2-lg' }, dateCard),
-        h('div', { class: 'card span-2 span-2-lg' }, h('div', { class: 'field' }, h('label', null, 'Тема (коротко)'), topic))),
+        h('div', { class: 'card span-2 span-2-lg' }, h('div', { class: 'field' }, h('label', null, tr('Тема (коротко)')), topic))),
       dropdown('format', 'format'),
       h('div', { class: 'card pad-lg' },
-        h('div', { class: 'eyebrow' }, sun(), 'ТЕКСТ'),
-        h('p', { class: 'lead', style: 'margin:6px 0 14px' }, 'Вставь как есть — агент ', h('b', null, 'ничего не сокращает'), ' и не переписывает.'),
+        h('div', { class: 'eyebrow' }, sun(), tr('ТЕКСТ')),
+        h('p', { class: 'lead', style: 'margin:6px 0 14px' }, tr('Вставь как есть — агент '), h('b', null, tr('ничего не сокращает')), tr(' и не переписывает.')),
         text),
       dropdown('spanish', 'spanish'),
       refsCard,
-      h('div', { class: 'field' }, h('label', null, 'Фото'), modeSeg, photosField?.description ? h('p', { class: 'small muted', style: 'margin:4px 4px 0' }, photosField.description) : null),
-      h('div', { class: 'card' }, h('div', { class: 'eyebrow mb' }, 'ФАЙЛЫ ФОТО', h('span', { class: 'muted', style: 'text-transform:none;letter-spacing:0;font-weight:500' }, ' — можно позже')), photosBox),
-      h('div', { class: 'card' }, h('div', { class: 'field' }, h('label', null, 'Пожелания'), notes))),
+      h('div', { class: 'field' }, h('label', null, tr('Фото')), modeSeg, photosField?.description ? h('p', { class: 'small muted', style: 'margin:4px 4px 0' }, cfgText(photosField.description)) : null),
+      h('div', { class: 'card' }, h('div', { class: 'eyebrow mb' }, tr('ФАЙЛЫ ФОТО'), h('span', { class: 'muted', style: 'text-transform:none;letter-spacing:0;font-weight:500' }, tr(' — можно позже'))), photosBox),
+      h('div', { class: 'card' }, h('div', { class: 'field' }, h('label', null, tr('Пожелания')), notes))),
     h('div', { class: 'dock' }, submit));
 }
 
@@ -416,33 +417,34 @@ function photoPicker(list, onChange) {
     list.map((f, i) => {
       const url = URL.createObjectURL(f);
       return h('div', { class: 'photo' }, h('img', { src: url, alt: '' }), h('span', { class: 'n' }, String(i + 1)),
-        h('button', { class: 'x', 'aria-label': 'Убрать', onclick: () => { list.splice(i, 1); onChange(); } }, '×'));
+        h('button', { class: 'x', 'aria-label': tr('Убрать'), onclick: () => { list.splice(i, 1); onChange(); } }, '×'));
     }),
-    h('label', { class: 'photo addphoto', 'aria-label': 'Добавить фото' }, input, h('div', { class: 'plus sm' })));
+    h('label', { class: 'photo addphoto', 'aria-label': tr('Добавить фото') }, input, h('div', { class: 'plus sm' })));
 }
 
 async function submitNew(t, d, btn) {
-  if (!d.text.trim()) return toast('Вставь текст');
-  if (!/^\d{1,2}\.\d{1,2}$/.test(d.date.trim())) return toast('Дата в виде ДД.ММ, например 24.12');
+  if (!d.text.trim()) return toast(tr('Вставь текст'));
+  if (!/^\d{1,2}\.\d{1,2}$/.test(d.date.trim())) return toast(tr('Дата в виде ДД.ММ, например 24.12'));
   btn.disabled = true;
-  btn.replaceChildren(h('span', { class: 'spinner' }), d.photos.length || d.refs.length ? 'Загружаю картинки…' : 'Отправляю…');
+  btn.replaceChildren(h('span', { class: 'spinner' }), d.photos.length || d.refs.length ? tr('Загружаю картинки…') : tr('Отправляю…'));
   try {
     const links = await uploadPhotos(d.photos);
     const refLinks = t.fields.some((f) => f.key === 'refs') ? await uploadPhotos(d.refs, 'ref-') : [];
     const L = S.cfg.fieldLabels;
     const val = { date: d.date.trim(), topic: d.topic.trim(), format: d.format, text: d.text.replace(/\s+$/, ''), spanish: d.spanish, refs: [d.refsText.trim(), refLinks.map((u, i) => `![Референс ${i + 1}](${u})`).join('\n')].filter(Boolean).join('\n\n'), photosMode: d.photosMode, photos: links.map((u, i) => `![Фото ${i + 1}](${u})`).join('\n'), notes: d.notes.trim() };
     const order = t.fields.filter((f) => f.type !== 'markdown').map((f) => f.key);
-    const body = order.map((k) => `### ${L[k]}\n\n${val[k] || '_No response_'}`).join('\n\n');
+    // the runner answers in the language of the app (runner/lib/i18n.mjs reads this marker)
+    const body = `<!-- content-studio:lang:${lang} -->\n\n` + order.map((k) => `### ${L[k]}\n\n${val[k] || '_No response_'}`).join('\n\n');
     const title = `${t.titlePrefix}${val.date}${val.topic ? ' · ' + val.topic : ''}`;
     const issue = await S.gh.createIssue(title, body, [t.label]);
     delete S.drafts[t.key];
     S.issues.unshift(issue);
-    toast('Отправлено агенту ✨');
+    toast(tr('Отправлено агенту ✨'));
     go(`#/t/${issue.number}`);
   } catch (e) {
     btn.disabled = false;
-    btn.replaceChildren(icon('send'), 'Отправить агенту');
-    toast(`Не вышло: ${e.message}`, 5000);
+    btn.replaceChildren(icon('send'), tr('Отправить агенту'));
+    toast(tr('Не вышло: {e}', { e: e.message }), 5000);
   }
 }
 
@@ -464,7 +466,7 @@ async function uploadPhotos(files, prefix = '') {
 function renderTask(n) {
   const issue = S.issues.find((i) => i.number === n);
   if (!issue) {
-    mount(topbar('Задача', { back: '#/' }), h('div', { class: 'card empty' }, h('div', { class: 'spinner dark', style: 'margin:0 auto' })));
+    mount(topbar(tr('Задача'), { back: '#/' }), h('div', { class: 'card empty' }, h('div', { class: 'spinner dark', style: 'margin:0 auto' })));
     S.gh.issue(n).then((i) => { S.issues.unshift(i); return S.gh.comments(n); }).then((cs) => { S.comments.set(n, cs); route(); }).catch((e) => toast(e.message));
     return;
   }
@@ -480,19 +482,19 @@ function renderTask(n) {
   const header = h('div', { class: 'card pad-lg' },
     h('div', { class: 'row', style: 'gap:16px' },
       h('div', { class: `folder small ${folderClass(t)}` }),
-      h('div', { class: 'grow' }, h('div', { class: 'row', style: 'gap:8px;flex-wrap:wrap' }, h('div', { class: 'eyebrow' }, t.label), chip(st)), h('div', { class: 'task-title', style: 'font-size:24px;margin-top:6px' }, issue.title))),
+      h('div', { class: 'grow' }, h('div', { class: 'row', style: 'gap:8px;flex-wrap:wrap' }, h('div', { class: 'eyebrow' }, cfgText(t.label)), chip(st)), h('div', { class: 'task-title', style: 'font-size:24px;margin-top:6px' }, issue.title))),
     st === 'working' || st === 'queued'
       ? h('div', null,
-        h('p', { class: 'lead' }, 'Агент ', h('b', null, progress ? STEP_RU[progress.stage] || progress.stage : 'скоро начнёт'), progress && progress.since ? ` · ${ago(progress.since)}` : ''),
+        h('p', { class: 'lead' }, tr('Агент '), h('b', null, progress ? STEP_RU[progress.stage] || progress.stage : tr('скоро начнёт')), progress && progress.since ? ` · ${ago(progress.since)}` : ''),
         h('div', { class: 'steps' }, STEPS.map((s, i) => { const idx = progress ? STEPS.indexOf(['fix', 'revise'].includes(progress.stage) ? 'build' : progress.stage === 'photos_gen' ? 'plan' : progress.stage) : -1; return h('i', { class: i < idx ? 'on' : i === idx ? 'now' : '' }); })))
       : null,
-    delivery && delivery.design ? h('a', { class: 'btn grad block mt', href: delivery.design.edit_url || delivery.design.view_url, target: '_blank', rel: 'noopener' }, 'Открыть в Canva', icon('ext')) : null);
+    delivery && delivery.design ? h('a', { class: 'btn grad block mt', href: delivery.design.edit_url || delivery.design.view_url, target: '_blank', rel: 'noopener' }, tr('Открыть в Canva'), icon('ext')) : null);
 
   const yourText = h('div', { class: 'card' },
-    h('details', { class: 'more' }, h('summary', null, `Твой текст · ${form.date || ''}${form.photosMode ? ' · ' + form.photosMode.split(' — ')[0] : ''}`),
+    h('details', { class: 'more' }, h('summary', null, `${tr('Твой текст')} · ${form.date || ''}${form.photosMode ? ' · ' + cfgText(form.photosMode).split(' — ')[0] : ''}`),
       h('div', { class: 'pre mt', style: 'font-size:16px' }, form.text || ''),
-      form.notes ? h('p', { class: 'lead small' }, h('b', null, 'Пожелания: '), form.notes) : null,
-      form.refs ? h('div', null, h('p', { class: 'lead small' }, h('b', null, 'Референсы: '), form.refs.replace(/!\[[^\]]*\]\([^)]*\)/g, '').trim()), photosOf(form.refs, 'Референс')) : null,
+      form.notes ? h('p', { class: 'lead small' }, h('b', null, tr('Пожелания: ')), form.notes) : null,
+      form.refs ? h('div', null, h('p', { class: 'lead small' }, h('b', null, tr('Референсы: ')), form.refs.replace(/!\[[^\]]*\]\([^)]*\)/g, '').trim()), photosOf(form.refs, tr('Референс'))) : null,
       photosOf(form.photos || '')));
 
   const items = (cs || []).map((c) => (isBot(c.body) ? botCard(c, issue) : userBubble(c))).filter(Boolean);
@@ -503,7 +505,7 @@ function renderTask(n) {
     dockFor(issue, st));
 }
 
-function photosOf(md, name = 'Фото') {
+function photosOf(md, name = tr('Фото')) {
   const urls = imageUrls(md);
   if (!urls.length) return null;
   const gallery = urls.map((u, i) => ({
@@ -516,7 +518,7 @@ function resolveUrl(u) {
   const ref = S.gh.repo ? repoFileRef(u, S.gh.repo) : null;
   if (ref) return S.gh.fileUrl(ref.path, ref.branch);
   if (S.demo) return Promise.resolve(u);
-  return Promise.reject(new Error('нет доступа'));
+  return Promise.reject(new Error(tr('нет доступа')));
 }
 function resolveFile(f) {
   return S.demo ? Promise.resolve(f.path) : S.gh.fileUrl(f.path, f.branch);
@@ -529,9 +531,9 @@ function remoteImg(u, num, gallery, idx) {
     box.prepend(h('img', { src, alt: '', loading: 'lazy' }));
     if (gallery) box.addEventListener('click', () => openLightbox(gallery, idx));
   };
-  if (ref) S.gh.fileUrl(ref.path, ref.branch).then(put).catch(() => box.append(h('span', { class: 'small muted', style: 'padding:8px' }, 'нет доступа')));
+  if (ref) S.gh.fileUrl(ref.path, ref.branch).then(put).catch(() => box.append(h('span', { class: 'small muted', style: 'padding:8px' }, tr('нет доступа'))));
   else if (S.demo) put(u);
-  else box.append(h('a', { href: u, target: '_blank', rel: 'noopener', class: 'small', style: 'padding:10px;display:block' }, 'фото в GitHub'));
+  else box.append(h('a', { href: u, target: '_blank', rel: 'noopener', class: 'small', style: 'padding:10px;display:block' }, tr('фото в GitHub')));
   return box;
 }
 
@@ -548,60 +550,60 @@ function botCard(c, issue) {
   if (!d) return h('div', { class: 'card' }, h('div', { class: 'pre' }, stripMd(c.body)), when);
   switch (d.kind) {
     case 'progress':
-      return h('div', { class: 'card' }, h('div', { class: 'eyebrow' }, sun(), 'АГЕНТ'), h('p', { class: 'lead' }, rich(d.text || 'Взял в работу.')), when);
+      return h('div', { class: 'card' }, h('div', { class: 'eyebrow' }, sun(), tr('АГЕНТ')), h('p', { class: 'lead' }, rich(d.text || tr('Взял в работу.'))), when);
     case 'plan':
       return h('div', { class: 'card pad-lg' },
-        h('div', { class: 'eyebrow' }, sun(), 'ПЛАН'),
-        h('div', { class: 'big' }, `${d.slides} ${plural(d.slides, 'слайд', 'слайда', 'слайдов')}`),
+        h('div', { class: 'eyebrow' }, sun(), tr('ПЛАН')),
+        h('div', { class: 'big' }, `${d.slides} ${plural(d.slides, tr('слайд'), tr('слайда'), tr('слайдов'))}`),
         d.comment ? h('p', { class: 'lead pre' }, rich(d.comment)) : null,
-        d.references && d.references.length ? h('div', { class: 'mt' }, h('div', { class: 'label' }, 'Референсы из Canva'),
-          h('ul', { class: 'refs' }, d.references.map((r) => h('li', null, h('b', null, r.slide ? `${r.slide}.` : '•'), h('span', null, `«${r.title || r.design_id}»${r.page ? `, стр. ${r.page}` : ''}`, r.why ? h('span', { class: 'muted' }, ` — ${r.why}`) : null))))) : null,
+        d.references && d.references.length ? h('div', { class: 'mt' }, h('div', { class: 'label' }, tr('Референсы из Canva')),
+          h('ul', { class: 'refs' }, d.references.map((r) => h('li', null, h('b', null, r.slide ? `${r.slide}.` : '•'), h('span', null, `«${r.title || r.design_id}»${r.page ? tr(', стр. {n}', { n: r.page }) : ''}`, r.why ? h('span', { class: 'muted' }, ` — ${r.why}`) : null))))) : null,
         d.photo_prompts && d.photo_prompts.length ? h('div', { class: 'stack mt' },
-          h('div', { class: 'label' }, `Промпты для фото (${d.photo_prompts.length})`),
+          h('div', { class: 'label' }, tr('Промпты для фото ({n})', { n: d.photo_prompts.length })),
           d.photo_prompts.map((p, i) => h('div', { class: 'card', style: 'padding:16px;border-radius:24px' },
             h('div', { class: 'row', style: 'margin-bottom:10px' },
-              h('div', { class: 'grow task-title', style: 'font-size:17px' }, `Фото ${i + 1}${p.slide ? ` · слайд ${p.slide}` : ''}`),
+              h('div', { class: 'grow task-title', style: 'font-size:17px' }, `${tr('Фото')} ${i + 1}${p.slide ? ` · ${tr('слайд')} ${p.slide}` : ''}`),
               h('span', { class: 'aspect' }, p.aspect || '?')),
             p.what ? h('div', { class: 'small muted', style: 'margin-bottom:10px' }, p.what) : null,
             h('div', { class: 'prompt' }, p.prompt),
-            h('button', { class: 'btn soft block mt-s', style: 'min-height:48px;font-size:16px', onclick: () => copy(p.prompt) }, icon('copy'), 'Скопировать')))) : null,
+            h('button', { class: 'btn soft block mt-s', style: 'min-height:48px;font-size:16px', onclick: () => copy(p.prompt) }, icon('copy'), tr('Скопировать'))))) : null,
         when);
     case 'question':
-      return h('div', { class: 'card pad-lg' }, h('div', { class: 'eyebrow' }, sun(), 'ВОПРОС'), h('p', { class: 'lead' }, h('b', null, d.question)), d.comment ? h('p', { class: 'lead small pre' }, rich(d.comment)) : null, when);
+      return h('div', { class: 'card pad-lg' }, h('div', { class: 'eyebrow' }, sun(), tr('ВОПРОС')), h('p', { class: 'lead' }, h('b', null, d.question)), d.comment ? h('p', { class: 'lead small pre' }, rich(d.comment)) : null, when);
     case 'delivery': {
       const gallery = [];
-      if (d.grid) gallery.push({ label: 'Все', load: () => resolveFile(d.grid) });
+      if (d.grid) gallery.push({ label: tr('Все'), load: () => resolveFile(d.grid) });
       const slideOffset = gallery.length;
       if (d.slides && d.slides.length) {
-        d.slides.forEach((s, i) => gallery.push({ label: `Слайд ${i + 1}`, load: () => resolveFile(s) }));
+        d.slides.forEach((s, i) => gallery.push({ label: `${tr('Слайд')} ${i + 1}`, load: () => resolveFile(s) }));
       }
       const grid = d.grid ? h('div', { class: 'preview mt', onclick: () => openLightbox(gallery, 0) }) : null;
       if (grid) {
         const mountGrid = (src) => {
-          grid.append(h('img', { src, alt: 'превью слайдов' }), h('span', { class: 'preview-zoom-hint' }, '🔍 Увеличить'));
+          grid.append(h('img', { src, alt: tr('превью слайдов') }), h('span', { class: 'preview-zoom-hint' }, tr('🔍 Увеличить')));
         };
         if (S.demo) mountGrid(d.grid.path);
-        else S.gh.fileUrl(d.grid.path, d.grid.branch).then(mountGrid).catch(() => grid.append(h('div', { class: 'empty' }, 'Превью не загрузилось')));
+        else S.gh.fileUrl(d.grid.path, d.grid.branch).then(mountGrid).catch(() => grid.append(h('div', { class: 'empty' }, tr('Превью не загрузилось'))));
       }
       return h('div', { class: 'card pad-lg' },
-        h('div', { class: 'eyebrow' }, sun(), `ВЕРСИЯ ${d.round || 1}`),
-        h('div', { class: 'big' }, 'Готово, проверь'),
+        h('div', { class: 'eyebrow' }, sun(), tr('ВЕРСИЯ {n}', { n: d.round || 1 })),
+        h('div', { class: 'big' }, tr('Готово, проверь')),
         d.design && d.design.title ? h('p', { class: 'lead' }, '«', h('b', null, d.design.title), '»') : null,
         grid,
-        d.slides && d.slides.length ? h('div', { class: 'row mt', style: 'gap:8px;flex-wrap:wrap' }, d.slides.map((s, i) => h('button', { class: 'chip', style: 'border:0;cursor:pointer', onclick: () => openLightbox(gallery, slideOffset + i) }, `слайд ${i + 1}`))) : null,
+        d.slides && d.slides.length ? h('div', { class: 'row mt', style: 'gap:8px;flex-wrap:wrap' }, d.slides.map((s, i) => h('button', { class: 'chip', style: 'border:0;cursor:pointer', onclick: () => openLightbox(gallery, slideOffset + i) }, `${tr('слайд')} ${i + 1}`))) : null,
         d.comment ? h('p', { class: 'lead pre' }, rich(d.comment)) : null,
-        d.blockers && d.blockers.length ? h('div', { class: 'mt' }, h('div', { class: 'label' }, '⚠️ Ревьюер ещё видит'), h('ul', { class: 'issue-list' }, d.blockers.map((x) => h('li', null, x)))) : null,
-        d.minor && d.minor.length ? h('details', { class: 'more mt' }, h('summary', null, `Мелкие замечания (${d.minor.length})`), h('ul', { class: 'issue-list' }, d.minor.map((x) => h('li', null, x)))) : null,
-        d.rule_suggestions ? h('div', { class: 'card mt', style: 'padding:16px;border-radius:22px' }, h('div', { class: 'label' }, '📌 Новое правило?'), h('div', { class: 'pre small mt-s' }, d.rule_suggestions)) : null,
-        d.design ? h('a', { class: 'btn soft block mt', href: d.design.edit_url || d.design.view_url, target: '_blank', rel: 'noopener' }, 'Открыть в Canva', icon('ext')) : null,
+        d.blockers && d.blockers.length ? h('div', { class: 'mt' }, h('div', { class: 'label' }, tr('⚠️ Ревьюер ещё видит')), h('ul', { class: 'issue-list' }, d.blockers.map((x) => h('li', null, x)))) : null,
+        d.minor && d.minor.length ? h('details', { class: 'more mt' }, h('summary', null, tr('Мелкие замечания ({n})', { n: d.minor.length })), h('ul', { class: 'issue-list' }, d.minor.map((x) => h('li', null, x)))) : null,
+        d.rule_suggestions ? h('div', { class: 'card mt', style: 'padding:16px;border-radius:22px' }, h('div', { class: 'label' }, tr('📌 Новое правило?')), h('div', { class: 'pre small mt-s' }, d.rule_suggestions)) : null,
+        d.design ? h('a', { class: 'btn soft block mt', href: d.design.edit_url || d.design.view_url, target: '_blank', rel: 'noopener' }, tr('Открыть в Canva'), icon('ext')) : null,
         when);
     }
     case 'error':
-      return h('div', { class: 'card pad-lg' }, h('div', { class: 'eyebrow' }, '⚠️ ОШИБКА', d.stage ? ` · ${d.stage}` : ''), h('p', { class: 'lead pre' }, d.message || ''), when);
+      return h('div', { class: 'card pad-lg' }, h('div', { class: 'eyebrow' }, tr('⚠️ ОШИБКА'), d.stage ? ` · ${d.stage}` : ''), h('p', { class: 'lead pre' }, d.message || ''), when);
     case 'done':
-      return h('div', { class: 'card' }, h('div', { class: 'eyebrow' }, '✅ ПРИНЯТО'), h('p', { class: 'lead' }, 'Задача закрыта.'), when);
+      return h('div', { class: 'card' }, h('div', { class: 'eyebrow' }, tr('✅ ПРИНЯТО')), h('p', { class: 'lead' }, tr('Задача закрыта.')), when);
     case 'stopped':
-      return h('div', { class: 'card' }, h('div', { class: 'eyebrow' }, '⏹ ОСТАНОВЛЕНО'), when);
+      return h('div', { class: 'card' }, h('div', { class: 'eyebrow' }, tr('⏹ ОСТАНОВЛЕНО')), when);
     default:
       return h('div', { class: 'card' }, h('div', { class: 'pre' }, stripMd(c.body)), when);
   }
@@ -619,21 +621,21 @@ function openLightbox(items, startIdx = 0) {
   const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 
   const titleEl = h('div', { class: 'lb-title' });
-  const pctBtn = h('button', { class: 'lb-btn', 'aria-label': 'Сбросить масштаб', onclick: () => setZoom(1, true) }, '100%');
-  const zoomOutBtn = h('button', { class: 'lb-btn', 'aria-label': 'Уменьшить', onclick: () => setZoom(scale / 1.5, true) }, '−');
-  const zoomInBtn = h('button', { class: 'lb-btn', 'aria-label': 'Увеличить', onclick: () => setZoom(scale * 1.5, true) }, '+');
-  const closeBtn = h('button', { class: 'lb-btn close', 'aria-label': 'Закрыть', onclick: close }, '×');
+  const pctBtn = h('button', { class: 'lb-btn', 'aria-label': tr('Сбросить масштаб'), onclick: () => setZoom(1, true) }, '100%');
+  const zoomOutBtn = h('button', { class: 'lb-btn', 'aria-label': tr('Уменьшить'), onclick: () => setZoom(scale / 1.5, true) }, '−');
+  const zoomInBtn = h('button', { class: 'lb-btn', 'aria-label': tr('Увеличить'), onclick: () => setZoom(scale * 1.5, true) }, '+');
+  const closeBtn = h('button', { class: 'lb-btn close', 'aria-label': tr('Закрыть'), onclick: close }, '×');
 
   const img = h('img', { class: 'lb-img', alt: '' });
   const spin = h('div', { class: 'spinner', style: 'position:absolute' });
-  const prevBtn = items.length > 1 ? h('button', { class: 'lb-nav prev', 'aria-label': 'Назад', onclick: () => show(idx - 1) }, '‹') : null;
-  const nextBtn = items.length > 1 ? h('button', { class: 'lb-nav next', 'aria-label': 'Вперёд', onclick: () => show(idx + 1) }, '›') : null;
+  const prevBtn = items.length > 1 ? h('button', { class: 'lb-nav prev', 'aria-label': tr('Назад'), onclick: () => show(idx - 1) }, '‹') : null;
+  const nextBtn = items.length > 1 ? h('button', { class: 'lb-nav next', 'aria-label': tr('Вперёд'), onclick: () => show(idx + 1) }, '›') : null;
   const stage = h('div', { class: 'lb-stage' }, spin, img, prevBtn, nextBtn);
 
   const pills = items.length > 1
     ? items.map((it, i) => h('button', { class: 'lb-pill', onclick: () => show(i) }, it.label))
     : [];
-  const hint = h('div', { class: 'lb-hint' }, 'Щипок или двойной тап — зум');
+  const hint = h('div', { class: 'lb-hint' }, tr('Щипок или двойной тап — зум'));
   const bot = h('div', { class: 'lb-bot' }, pills.length ? h('div', { class: 'lb-pills' }, pills) : null, hint);
 
   const overlay = h('div', { class: 'lb', role: 'dialog', 'aria-modal': 'true' },
@@ -710,7 +712,7 @@ function openLightbox(items, startIdx = 0) {
     }).catch((e) => {
       if (seq !== loadSeq) return;
       spin.classList.add('hidden');
-      toast(e.message || 'Не удалось загрузить изображение');
+      toast(e.message || tr('Не удалось загрузить изображение'));
     });
   }
 
@@ -886,60 +888,60 @@ function openLightbox(items, startIdx = 0) {
   show(idx);
 }
 async function copy(text) {
-  try { await navigator.clipboard.writeText(text); toast('Скопировано'); } catch { toast('Не удалось скопировать'); }
+  try { await navigator.clipboard.writeText(text); toast(tr('Скопировано')); } catch { toast(tr('Не удалось скопировать')); }
 }
 
 function dockFor(issue, st) {
   const n = issue.number;
-  if (st === 'done' || st === 'stopped') return h('div', { class: 'dock' }, h('button', { class: 'btn grad', onclick: () => go(`#/new/${typeOf(issue).key}`) }, 'Новая задача'));
+  if (st === 'done' || st === 'stopped') return h('div', { class: 'dock' }, h('button', { class: 'btn grad', onclick: () => go(`#/new/${typeOf(issue).key}`) }, tr('Новая задача')));
   if (st === 'working' || st === 'queued') {
     return h('div', { class: 'dock' },
-      h('button', { class: 'btn soft', disabled: true }, h('span', { class: 'spinner dark' }), 'Агент работает'),
-      h('button', { class: 'btn ghost', style: 'flex:none', onclick: () => confirmSend(n, 'стоп', 'Остановить задачу?') }, 'Стоп'));
+      h('button', { class: 'btn soft', disabled: true }, h('span', { class: 'spinner dark' }), tr('Агент работает')),
+      h('button', { class: 'btn ghost', style: 'flex:none', onclick: () => confirmSend(n, 'стоп', tr('Остановить задачу?')) }, tr('Стоп')));
   }
   const open = (mode) => openComposer(issue, mode);
   const cs = S.comments.get(n) || [];
   const last = cs.length ? cs[cs.length - 1] : null;
   if (last && !isBot(last.body)) {
     const txt = stripMd(last.body);
-    const isOk = st === 'review' && /^(ок|ok|окей|готово|принято|супер)[!.\s]*$/i.test(txt);
+    const isOk = st === 'review' && /^(ок|ok|окей|готово|принято|прийнято|супер|усе ок|все ок)[!.\s]*$/i.test(txt);
     return h('div', { class: 'dock' },
-      h('button', { class: 'btn soft', disabled: true }, h('span', { class: 'spinner dark' }), isOk ? 'Принято · закрываю…' : 'Отправлено · жду агента…'),
-      isOk ? null : h('button', { class: 'btn ghost', style: 'flex:none', onclick: () => open(st === 'photos' ? 'photos' : st === 'question' ? 'answer' : 'edits') }, 'Дополнить'));
+      h('button', { class: 'btn soft', disabled: true }, h('span', { class: 'spinner dark' }), isOk ? tr('Принято · закрываю…') : tr('Отправлено · жду агента…')),
+      isOk ? null : h('button', { class: 'btn ghost', style: 'flex:none', onclick: () => open(st === 'photos' ? 'photos' : st === 'question' ? 'answer' : 'edits') }, tr('Дополнить')));
   }
   const sendOnce = (text) => async (e) => {
     const btn = e.currentTarget;
     btn.disabled = true;
-    btn.replaceChildren(h('span', { class: 'spinner' }), 'Отправляю…');
+    btn.replaceChildren(h('span', { class: 'spinner' }), tr('Отправляю…'));
     try { await send(n, text); } catch { btn.disabled = false; route(); }
   };
-  if (st === 'review') return h('div', { class: 'dock' }, h('button', { class: 'btn soft', onclick: () => open('edits') }, 'Правки'), h('button', { class: 'btn grad', onclick: sendOnce('ок') }, icon('check'), 'Всё ок'));
-  if (st === 'photos') return h('div', { class: 'dock' }, h('button', { class: 'btn grad', onclick: () => open('photos') }, 'Прислать фото'));
-  if (st === 'question') return h('div', { class: 'dock' }, h('button', { class: 'btn grad', onclick: () => open('answer') }, 'Ответить'));
-  if (st === 'error') return h('div', { class: 'dock' }, h('button', { class: 'btn soft', onclick: () => confirmSend(n, 'заново', 'Начать с нуля?') }, 'Заново'), h('button', { class: 'btn grad', onclick: sendOnce('повтори этап') }, 'Повторить'));
+  if (st === 'review') return h('div', { class: 'dock' }, h('button', { class: 'btn soft', onclick: () => open('edits') }, tr('Правки')), h('button', { class: 'btn grad', onclick: sendOnce('ок') }, icon('check'), tr('Всё ок')));
+  if (st === 'photos') return h('div', { class: 'dock' }, h('button', { class: 'btn grad', onclick: () => open('photos') }, tr('Прислать фото')));
+  if (st === 'question') return h('div', { class: 'dock' }, h('button', { class: 'btn grad', onclick: () => open('answer') }, tr('Ответить')));
+  if (st === 'error') return h('div', { class: 'dock' }, h('button', { class: 'btn soft', onclick: () => confirmSend(n, 'заново', tr('Начать с нуля?')) }, tr('Заново')), h('button', { class: 'btn grad', onclick: sendOnce(tr('повтори этап')) }, tr('Повторить')));
   return null;
 }
 
 function openComposer(issue, mode) {
   const n = issue.number;
   const photos = [];
-  const title = { edits: 'Что поправить?', photos: 'Фото по порядку', answer: 'Твой ответ' }[mode];
-  const ta = h('textarea', { class: 'textarea sm', placeholder: mode === 'photos' ? 'Можно без текста. Или: «без фото на 3», «сгенерируй сам»' : 'Пиши обычным текстом…' });
+  const title = { edits: tr('Что поправить?'), photos: tr('Фото по порядку'), answer: tr('Твой ответ') }[mode];
+  const ta = h('textarea', { class: 'textarea sm', placeholder: mode === 'photos' ? tr('Можно без текста. Или: «без фото на 3», «сгенерируй сам»') : tr('Пиши обычным текстом…') });
   const box = h('div');
   const redraw = () => box.replaceChildren(photoPicker(photos, redraw));
   redraw();
   const btn = h('button', { class: 'btn grad block mt', onclick: async () => {
-    if (!ta.value.trim() && !photos.length) return toast('Напиши текст или добавь фото');
-    btn.disabled = true; btn.replaceChildren(h('span', { class: 'spinner' }), photos.length ? 'Загружаю фото…' : 'Отправляю…');
+    if (!ta.value.trim() && !photos.length) return toast(tr('Напиши текст или добавь фото'));
+    btn.disabled = true; btn.replaceChildren(h('span', { class: 'spinner' }), photos.length ? tr('Загружаю фото…') : tr('Отправляю…'));
     try {
       const links = await uploadPhotos(photos);
       const body = [ta.value.trim(), ...links.map((u, i) => `![Фото ${i + 1}](${u})`)].filter(Boolean).join('\n\n');
       await send(n, body, true);
       sheet.remove();
-    } catch (e) { btn.disabled = false; btn.replaceChildren(icon('send'), 'Отправить'); toast(e.message, 5000); }
-  } }, icon('send'), 'Отправить');
+    } catch (e) { btn.disabled = false; btn.replaceChildren(icon('send'), tr('Отправить')); toast(e.message, 5000); }
+  } }, icon('send'), tr('Отправить'));
   const sheet = h('div', { class: 'dock', style: 'display:block;bottom:max(12px,env(safe-area-inset-bottom));max-height:80vh;overflow:auto;border-radius:30px;padding:16px' },
-    h('div', { class: 'row' }, h('div', { class: 'grow task-title' }, title), h('button', { class: 'btn ghost', style: 'flex:none', onclick: () => { sheet.remove(); route(); } }, 'Отмена')),
+    h('div', { class: 'row' }, h('div', { class: 'grow task-title' }, title), h('button', { class: 'btn ghost', style: 'flex:none', onclick: () => { sheet.remove(); route(); } }, tr('Отмена'))),
     h('div', { class: 'mt-s' }, ta), h('div', { class: 'mt' }, box), btn);
   document.querySelectorAll('.dock').forEach((d) => d.remove());
   $app().append(sheet);
@@ -951,18 +953,20 @@ async function send(n, body, quiet) {
   try {
     const c = await S.gh.comment(n, body);
     S.comments.set(n, [...(S.comments.get(n) || []), c]);
-    if (!quiet) toast('Отправлено');
-    else toast('Отправлено агенту ✨');
+    if (!quiet) toast(tr('Отправлено'));
+    else toast(tr('Отправлено агенту ✨'));
     route();
-  } catch (e) { toast(`Не вышло: ${e.message}`, 5000); throw e; }
+  } catch (e) { toast(tr('Не вышло: {e}', { e: e.message }), 5000); throw e; }
 }
 
 // ---------- settings / login ----------
+// GitHub fills in the name, the term and the two permissions from this link; the person only picks the repository.
+const TOKEN_URL = 'https://github.com/settings/personal-access-tokens/new?name=Content+Studio&description=Content+Studio+app&expires_in=366&issues=write&contents=write';
 function renderLogin(err) {
   const noAuto = { autocomplete: 'off', autocapitalize: 'off', autocorrect: 'off', spellcheck: 'false' };
-  const repo = h('input', { class: 'input', placeholder: 'владелец/репозиторий', value: localStorage.getItem(LS.repo) || '', ...noAuto });
+  const repo = h('input', { class: 'input', placeholder: tr('владелец/репозиторий'), value: localStorage.getItem(LS.repo) || '', ...noAuto });
   const token = h('input', { class: 'input', type: 'password', placeholder: 'github_pat_…', ...noAuto });
-  const show = h('button', { class: 'btn ghost', style: 'flex:none;padding:8px 4px;min-height:0', onclick: () => { token.type = token.type === 'password' ? 'text' : 'password'; show.textContent = token.type === 'password' ? 'показать' : 'скрыть'; } }, 'показать');
+  const show = h('button', { class: 'btn ghost', style: 'flex:none;padding:8px 4px;min-height:0', onclick: () => { token.type = token.type === 'password' ? 'text' : 'password'; show.textContent = token.type === 'password' ? tr('показать') : tr('скрыть'); } }, tr('показать'));
   const hint = h('p', { class: 'small', style: 'margin:0;color:var(--err)' });
   const btn = h('button', { class: 'btn grad block mt', onclick: async () => {
     const tok = cleanToken(token.value);
@@ -970,12 +974,12 @@ function renderLogin(err) {
     hint.textContent = '';
     if (!/^(github_pat_|ghp_)[A-Za-z0-9_]{20,}$/.test(tok)) {
       hint.textContent = tok
-        ? `Это не похоже на токен: он начинается с github_pat_ и длиной около 90 символов (сейчас ${tok.length}). Скопируй его целиком кнопкой копирования на странице GitHub сразу после создания.`
-        : 'Вставь токен.';
+        ? tr('Это не похоже на токен: он начинается с github_pat_ и длиной около 90 символов (сейчас {n}). Скопируй его целиком кнопкой копирования на странице GitHub сразу после создания.', { n: tok.length })
+        : tr('Вставь токен.');
       return;
     }
-    if (!/^[^/\s]+\/[^/\s]+$/.test(rep)) { hint.textContent = 'Репозиторий пишется как владелец/название, например sat1k100500-design/content-studio.'; return; }
-    btn.disabled = true; btn.replaceChildren(h('span', { class: 'spinner' }), 'Проверяю…');
+    if (!/^[^/\s]+\/[^/\s]+$/.test(rep)) { hint.textContent = tr('Репозиторий пишется как владелец/название, например anna-design/my-content-studio.'); return; }
+    btn.disabled = true; btn.replaceChildren(h('span', { class: 'spinner' }), tr('Проверяю…'));
     try {
       const gh = new GitHub(tok, rep);
       await gh.repoInfo();
@@ -985,32 +989,33 @@ function renderLogin(err) {
       location.hash = '#/';
       location.reload();
     } catch (e) {
-      btn.disabled = false; btn.replaceChildren('Подключить');
+      btn.disabled = false; btn.replaceChildren(tr('Подключить'));
       hint.textContent = e.status === 401
-        ? 'GitHub не узнал токен (401): он скопирован не целиком, с лишними символами или уже удалён. Создай новый и скопируй его кнопкой копирования сразу после создания — GitHub показывает токен только один раз.'
+        ? tr('GitHub не узнал токен (401): он скопирован не целиком, с лишними символами или уже удалён. Создай новый и скопируй его кнопкой копирования сразу после создания — GitHub показывает токен только один раз.')
         : e.status === 404 || e.status === 403
-          ? `Токен работает, но не видит репозиторий ${rep} (${e.status}). Проверь в настройках токена: Repository access → Only select repositories → content-studio; Permissions → Issues и Contents: Read and write.`
-          : `Не подключилось: ${e.message}`;
+          ? tr('Токен работает, но не видит репозиторий {rep} ({code}). Проверь в настройках токена: Repository access → Only select repositories → {rep}; Permissions → Issues и Contents: Read and write.', { rep, code: e.status })
+          : tr('Не подключилось: {e}', { e: e.message });
     }
-  } }, 'Подключить');
+  } }, tr('Подключить'));
   mount(
     h('div', { style: 'max-width:560px;margin:0 auto' },
-      topbar(h('span', null, 'Студия', h('span', { class: 'soft' }, ' контента'))),
+      topbar(h('span', null, tr('Студия'), h('span', { class: 'soft' }, tr(' контента')))),
       h('div', { class: 'stack' },
-        h('div', { class: 'card live', style: 'min-height:250px' }, h('div', { class: 'wash' }), h('div', { class: 'clock' }, 'Привет'),
-          h('div', { class: 'sheet' }, h('div', { class: 'eyebrow' }, sun(), 'ОДИН РАЗ НА УСТРОЙСТВЕ'), h('p', { class: 'lead', style: 'margin-top:8px;color:#8a8a90' }, 'Подключи ', h('b', { style: 'color:#0b0b0c' }, 'GitHub-токен'), ' — он хранится только в этом браузере.'))),
+        h('div', { class: 'card live', style: 'min-height:292px' }, h('div', { class: 'wash' }), h('div', { class: 'clock' }, tr('Привет')),
+          h('div', { class: 'sheet' }, h('div', { class: 'eyebrow' }, sun(), tr('ОДИН РАЗ НА УСТРОЙСТВЕ')), h('p', { class: 'lead', style: 'margin-top:8px;color:#8a8a90' }, tr('Подключи '), h('b', { style: 'color:#0b0b0c' }, tr('GitHub-токен')), tr(' — он хранится только в этом браузере.')))),
         err ? h('div', { class: 'card' }, h('p', { class: 'lead', style: 'margin:0;color:var(--err)' }, err)) : null,
         h('div', { class: 'card pad-lg stack' },
-          h('div', { class: 'field' }, h('label', null, 'Репозиторий'), repo),
-          h('div', { class: 'field' }, h('div', { class: 'row' }, h('label', { class: 'grow label' }, 'Токен'), show), token, hint),
-          h('details', { class: 'more' }, h('summary', null, 'Как сделать токен'),
+          h('div', { class: 'field' }, h('label', null, tr('Репозиторий')), repo),
+          h('div', { class: 'field' }, h('div', { class: 'row' }, h('label', { class: 'grow label' }, tr('Токен')), show), token, hint),
+          h('details', { class: 'more' }, h('summary', null, tr('Как сделать токен')),
             h('ol', { class: 'lead small', style: 'padding-left:20px' },
-              h('li', null, 'Открой ', h('a', { href: 'https://github.com/settings/personal-access-tokens/new', target: '_blank', rel: 'noopener' }, 'github.com → Fine-grained token'), '.'),
-              h('li', null, 'Repository access → ', h('b', null, 'Only select repositories'), ' → выбери репозиторий студии.'),
+              h('li', null, tr('Открой '), h('a', { href: TOKEN_URL, target: '_blank', rel: 'noopener' }, 'github.com → Fine-grained token'), '.'),
+              h('li', null, 'Repository access → ', h('b', null, 'Only select repositories'), tr(' → выбери репозиторий студии.')),
               h('li', null, 'Permissions → Repository: ', h('b', null, 'Issues — Read and write'), ', ', h('b', null, 'Contents — Read and write'), '.'),
-              h('li', null, 'Generate token → скопируй и вставь сюда.'))),
+              h('li', null, tr('Generate token → скопируй и вставь сюда.')))),
           btn),
-        h('a', { class: 'btn ghost block', href: '?demo' }, 'Посмотреть демо без входа'))));
+        langSeg(),
+        h('a', { class: 'btn ghost block', href: '?demo' }, tr('Посмотреть демо без входа')))));
 }
 
 /** Tokens pasted on phones often carry spaces, line breaks, zero-width characters or a "Bearer " prefix. */
@@ -1022,11 +1027,11 @@ function cleanToken(value) {
 }
 
 const BG_PRESETS = [
-  { id: 'default', label: 'Стандарт', style: 'background:linear-gradient(145deg,#e4e4e6,#f4f4f6)' },
-  { id: 'silk', label: 'Тёплый шёлк', style: 'background:linear-gradient(145deg,#ffe6d5,#f9d8ea,#e4e9f5)' },
-  { id: 'lavender', label: 'Лаванда', style: 'background:linear-gradient(145deg,#dfd8ff,#ffdce8)' },
-  { id: 'mint', label: 'Мята', style: 'background:linear-gradient(145deg,#d2f3e8,#dcebff)' },
-  { id: 'midnight', label: 'Полночь', dark: true, style: 'background:linear-gradient(145deg,#0d1122,#26214d)' },
+  { id: 'default', label: tr('Стандарт'), style: 'background:linear-gradient(145deg,#e4e4e6,#f4f4f6)' },
+  { id: 'silk', label: tr('Тёплый шёлк'), style: 'background:linear-gradient(145deg,#ffe6d5,#f9d8ea,#e4e9f5)' },
+  { id: 'lavender', label: tr('Лаванда'), style: 'background:linear-gradient(145deg,#dfd8ff,#ffdce8)' },
+  { id: 'mint', label: tr('Мята'), style: 'background:linear-gradient(145deg,#d2f3e8,#dcebff)' },
+  { id: 'midnight', label: tr('Полночь'), dark: true, style: 'background:linear-gradient(145deg,#0d1122,#26214d)' },
 ];
 
 function resizeImageDataUrl(file, { maxSide = 1200, square = false, quality = 0.82 } = {}) {
@@ -1054,10 +1059,12 @@ function resizeImageDataUrl(file, { maxSide = 1200, square = false, quality = 0.
         resolve(c.toDataURL('image/jpeg', quality));
       } catch (e) { reject(e); } finally { URL.revokeObjectURL(url); }
     };
-    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('Не удалось прочитать картинку')); };
+    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error(tr('Не удалось прочитать картинку'))); };
     img.src = url;
   });
 }
+
+const langSeg = () => h('div', { class: 'seg two' }, Object.entries(LANGS).map(([k, l]) => h('button', { class: `opt ${lang === k ? 'on' : ''}`, onclick: () => { if (lang !== k) { setLang(k); location.reload(); } } }, l)));
 
 function renderSettings() {
   const theme = localStorage.getItem(LS.theme) || 'auto';
@@ -1072,9 +1079,9 @@ function renderSettings() {
       try {
         const data = await resizeImageDataUrl(f, { maxSide: 256, square: true, quality: 0.85 });
         localStorage.setItem(LS.avatar, data);
-        toast('Фото профиля обновлено');
+        toast(tr('Фото профиля обновлено'));
         renderSettings();
-      } catch (err) { toast(err.message || 'Не удалось сохранить фото'); }
+      } catch (err) { toast(err.message || tr('Не удалось сохранить фото')); }
     },
   });
 
@@ -1087,10 +1094,10 @@ function renderSettings() {
         localStorage.setItem(LS.bgPhoto, data);
         localStorage.setItem(LS.bg, 'photo');
         applyTheme();
-        toast('Фон обновлён');
+        toast(tr('Фон обновлён'));
         renderSettings();
       } catch {
-        toast('Фото слишком тяжёлое для памяти браузера — попробуй другое');
+        toast(tr('Фото слишком тяжёлое для памяти браузера — попробуй другое'));
       }
     },
   });
@@ -1099,24 +1106,25 @@ function renderSettings() {
     class: `bg-swatch ${bg === 'photo' && bgPhoto ? 'on dark-lbl' : ''}`,
     style: bgPhoto ? `background-image:url(${bgPhoto})` : 'background:linear-gradient(145deg,#ffb15e,#f47aa3,#5366ff)',
     onclick: () => (bgPhoto && bg !== 'photo' ? (localStorage.setItem(LS.bg, 'photo'), applyTheme(), renderSettings()) : bgInput.click()),
-  }, h('span', null, bgPhoto ? 'Своё фото' : '+ Своё фото'));
+  }, h('span', null, bgPhoto ? tr('Своё фото') : tr('+ Своё фото')));
 
   mount(
-    topbar('Настройки', { back: '#/' }),
+    topbar(tr('Настройки'), { back: '#/' }),
     h('div', { class: 'stack' },
       h('div', { class: 'card pad-lg' },
         h('div', { class: 'row', style: 'gap:18px' }, avatarEl(),
           h('div', { class: 'grow', style: 'min-width:0' },
-            h('div', { class: 'eyebrow' }, S.demo ? 'ДЕМО' : 'ПОДКЛЮЧЕНО'),
+            h('div', { class: 'eyebrow' }, S.demo ? tr('ДЕМО') : tr('ПОДКЛЮЧЕНО')),
             h('div', { class: 'task-title ellipsis' }, S.demo ? 'demo/content-studio' : S.gh.repo))),
         h('div', { class: 'btn-row mt' },
           avatarInput,
-          h('button', { class: 'btn soft sm', onclick: () => avatarInput.click() }, hasAvatar ? 'Сменить фото' : 'Загрузить фото'),
-          hasAvatar ? h('button', { class: 'btn ghost sm', onclick: () => { localStorage.removeItem(LS.avatar); toast('Стандартный значок'); renderSettings(); } }, 'Убрать') : null)),
-      h('div', { class: 'field' }, h('label', null, 'Тема'),
-        h('div', { class: 'seg' }, [['auto', 'Как в системе'], ['light', 'Светлая'], ['dark', 'Тёмная']].map(([k, l]) => h('button', { class: `opt ${theme === k ? 'on' : ''}`, onclick: () => { localStorage.setItem(LS.theme, k); applyTheme(); renderSettings(); } }, l)))),
+          h('button', { class: 'btn soft sm', onclick: () => avatarInput.click() }, hasAvatar ? tr('Сменить фото') : tr('Загрузить фото')),
+          hasAvatar ? h('button', { class: 'btn ghost sm', onclick: () => { localStorage.removeItem(LS.avatar); toast(tr('Стандартный значок')); renderSettings(); } }, tr('Убрать')) : null)),
+      h('div', { class: 'field' }, h('label', null, 'Мова · Язык'), langSeg()),
+      h('div', { class: 'field' }, h('label', null, tr('Тема')),
+        h('div', { class: 'seg' }, [['auto', tr('Как в системе')], ['light', tr('Светлая')], ['dark', tr('Тёмная')]].map(([k, l]) => h('button', { class: `opt ${theme === k ? 'on' : ''}`, onclick: () => { localStorage.setItem(LS.theme, k); applyTheme(); renderSettings(); } }, l)))),
       h('div', { class: 'card pad-lg' },
-        h('div', { class: 'eyebrow' }, 'ФОН ПРИЛОЖЕНИЯ'),
+        h('div', { class: 'eyebrow' }, tr('ФОН ПРИЛОЖЕНИЯ')),
         h('div', { class: 'bg-grid mt' },
           BG_PRESETS.map((p) => h('button', {
             class: `bg-swatch ${bg === p.id ? 'on' : ''} ${p.dark ? 'dark-lbl' : ''}`,
@@ -1126,38 +1134,38 @@ function renderSettings() {
           photoSwatch),
         bgInput,
         h('div', { class: 'btn-row mt' },
-          h('button', { class: 'btn soft sm', onclick: () => bgInput.click() }, bgPhoto ? 'Загрузить другое фото фона' : 'Выбрать фото из галереи'),
-          bgPhoto ? h('button', { class: 'btn ghost sm', onclick: () => { localStorage.removeItem(LS.bgPhoto); localStorage.setItem(LS.bg, 'default'); applyTheme(); toast('Возвращён стандартный фон'); renderSettings(); } }, 'Сбросить') : null)),
+          h('button', { class: 'btn soft sm', onclick: () => bgInput.click() }, bgPhoto ? tr('Загрузить другое фото фона') : tr('Выбрать фото из галереи')),
+          bgPhoto ? h('button', { class: 'btn ghost sm', onclick: () => { localStorage.removeItem(LS.bgPhoto); localStorage.setItem(LS.bg, 'default'); applyTheme(); toast(tr('Возвращён стандартный фон')); renderSettings(); } }, tr('Сбросить')) : null)),
       h('div', { class: 'card pad-lg' },
-        h('div', { class: 'eyebrow' }, 'ПРАВИЛА СТУДИИ'),
-        h('p', { class: 'lead', style: 'margin-top:8px' }, 'Правила дизайна, шрифтов и брендов из папки ', h('b', null, 'rules/'), ' — можно читать и править прямо здесь.'),
-        h('button', { class: 'btn grad block mt', onclick: () => go('#/rules') }, icon('doc'), 'Открыть правила'),
-        S.demo ? null : h('a', { class: 'btn soft block mt-s', href: `https://github.com/${S.gh.repo}/issues`, target: '_blank', rel: 'noopener' }, 'Все задачи на GitHub', icon('ext'))),
+        h('div', { class: 'eyebrow' }, tr('ПРАВИЛА СТУДИИ')),
+        h('p', { class: 'lead', style: 'margin-top:8px' }, tr('Правила дизайна, шрифтов и брендов из папки '), h('b', null, 'rules/'), tr(' — можно читать и править прямо здесь.')),
+        h('button', { class: 'btn grad block mt', onclick: () => go('#/rules') }, icon('doc'), tr('Открыть правила')),
+        S.demo ? null : h('a', { class: 'btn soft block mt-s', href: `https://github.com/${S.gh.repo}/issues`, target: '_blank', rel: 'noopener' }, tr('Все задачи на GitHub'), icon('ext'))),
       S.demo
-        ? h('a', { class: 'btn grad block', href: location.pathname }, 'Выйти из демо')
-        : h('button', { class: 'btn soft block', onclick: () => { if (confirm('Выйти и забыть токен на этом устройстве?')) { localStorage.removeItem(LS.token); location.reload(); } } }, 'Выйти')));
+        ? h('a', { class: 'btn grad block', href: location.pathname }, tr('Выйти из демо'))
+        : h('button', { class: 'btn soft block', onclick: () => { if (confirm(tr('Выйти и забыть токен на этом устройстве?'))) { localStorage.removeItem(LS.token); location.reload(); } } }, tr('Выйти'))));
 }
 
 function renderRules() {
-  mount(topbar('Правила', { back: '#/settings' }), h('div', { class: 'card empty' }, h('div', { class: 'spinner dark', style: 'margin:0 auto' })));
+  mount(topbar(tr('Правила'), { back: '#/settings' }), h('div', { class: 'card empty' }, h('div', { class: 'spinner dark', style: 'margin:0 auto' })));
   S.gh.listDir('rules').then((files) => {
     if (currentRoute().name !== 'rules') return;
     const sorted = [...files].sort((a, b) => a.name.localeCompare(b.name));
     mount(
-      topbar('Правила', { back: '#/settings' }),
+      topbar(tr('Правила'), { back: '#/settings' }),
       h('div', { class: 'stack' },
-        h('div', { class: 'card' }, h('p', { class: 'lead small', style: 'margin:0' }, 'Нажми на файл, чтобы посмотреть или отредактировать. Изменения сохраняются прямо в твой приватный репозиторий.')),
+        h('div', { class: 'card' }, h('p', { class: 'lead small', style: 'margin:0' }, tr('Нажми на файл, чтобы посмотреть или отредактировать. Изменения сохраняются прямо в твой приватный репозиторий.'))),
         sorted.length
           ? h('div', { class: 'list' }, sorted.map((f) => h('div', { class: 'card tap', onclick: () => go(`#/rules/${encodeURIComponent(f.name)}`) },
             h('div', { class: 'row' },
               h('div', { class: 'rule-icon' }, icon('doc')),
               h('div', { class: 'grow', style: 'min-width:0' },
                 h('div', { class: 'task-title ellipsis' }, f.name),
-                h('div', { class: 'small muted mt-s' }, f.size ? `${Math.max(1, Math.round(f.size / 1024))} КБ · rules/${f.name}` : `rules/${f.name}`))))))
-          : h('div', { class: 'card empty' }, 'Папка rules/ пуста.')));
+                h('div', { class: 'small muted mt-s' }, f.size ? `${Math.max(1, Math.round(f.size / 1024))} ${tr('КБ')} · rules/${f.name}` : `rules/${f.name}`))))))
+          : h('div', { class: 'card empty' }, tr('Папка rules/ пуста.'))));
   }).catch((e) => {
     if (currentRoute().name !== 'rules') return;
-    mount(topbar('Правила', { back: '#/settings' }), h('div', { class: 'card pad-lg' }, h('div', { class: 'eyebrow' }, '⚠️ ОШИБКА'), h('p', { class: 'lead' }, `Не удалось загрузить rules/: ${e.message}`)));
+    mount(topbar(tr('Правила'), { back: '#/settings' }), h('div', { class: 'card pad-lg' }, h('div', { class: 'eyebrow' }, tr('⚠️ ОШИБКА')), h('p', { class: 'lead' }, tr('Не удалось загрузить rules/: {e}', { e: e.message }))));
   });
 }
 
@@ -1173,22 +1181,22 @@ function renderRuleFile(name) {
     const saveBtn = h('button', {
       class: 'btn grad block',
       onclick: async () => {
-        if (ta.value === savedText) return toast('Изменений нет');
+        if (ta.value === savedText) return toast(tr('Изменений нет'));
         saveBtn.disabled = true;
-        saveBtn.replaceChildren(h('span', { class: 'spinner' }), 'Сохраняю…');
+        saveBtn.replaceChildren(h('span', { class: 'spinner' }), tr('Сохраняю…'));
         try {
           const res = await S.gh.writeFile(path, ta.value, curSha, `edit ${path} from app`);
           curSha = (res && res.content && res.content.sha) || curSha;
           savedText = ta.value;
-          toast('Правило сохранено ✨');
+          toast(tr('Правило сохранено ✨'));
         } catch (err) {
-          toast(`Не удалось сохранить: ${err.message}`, 5000);
+          toast(tr('Не удалось сохранить: {e}', { e: err.message }), 5000);
         } finally {
           saveBtn.disabled = false;
-          saveBtn.replaceChildren(icon('check'), 'Сохранить');
+          saveBtn.replaceChildren(icon('check'), tr('Сохранить'));
         }
       },
-    }, icon('check'), 'Сохранить');
+    }, icon('check'), tr('Сохранить'));
     mount(
       topbar(name, { back: '#/rules' }),
       h('div', { class: 'stack' },
@@ -1198,12 +1206,12 @@ function renderRuleFile(name) {
       h('div', { class: 'dock' }, saveBtn));
   }).catch((e) => {
     if (currentRoute().name !== 'rule') return;
-    mount(topbar(name, { back: '#/rules' }), h('div', { class: 'card pad-lg' }, h('div', { class: 'eyebrow' }, '⚠️ ОШИБКА'), h('p', { class: 'lead' }, `Не удалось открыть ${path}: ${e.message}`)));
+    mount(topbar(name, { back: '#/rules' }), h('div', { class: 'card pad-lg' }, h('div', { class: 'eyebrow' }, tr('⚠️ ОШИБКА')), h('p', { class: 'lead' }, tr('Не удалось открыть {path}: {e}', { path, e: e.message }))));
   });
 }
 
 function renderFatal(e) {
-  mount(topbar('Студия'), h('div', { class: 'card pad-lg' }, h('div', { class: 'eyebrow' }, '⚠️ ОШИБКА'), h('p', { class: 'lead pre' }, String(e.message || e)), h('button', { class: 'btn grad block mt', onclick: () => location.reload() }, 'Обновить')));
+  mount(topbar(tr('Студия')), h('div', { class: 'card pad-lg' }, h('div', { class: 'eyebrow' }, tr('⚠️ ОШИБКА')), h('p', { class: 'lead pre' }, String(e.message || e)), h('button', { class: 'btn grad block mt', onclick: () => location.reload() }, tr('Обновить'))));
 }
 
 function applyTheme() {
@@ -1234,6 +1242,6 @@ function parseDate(s) {
   return d;
 }
 function shiftDate(s, k) { const d = parseDate(s) || new Date(); d.setDate(d.getDate() + k); return fmtDate(d); }
-function weekday(s) { const d = parseDate(s); return d ? d.toLocaleDateString('ru-RU', { weekday: 'short' }) : ''; }
+function weekday(s) { const d = parseDate(s); return d ? d.toLocaleDateString(locale(), { weekday: 'short' }) : ''; }
 
 boot();
