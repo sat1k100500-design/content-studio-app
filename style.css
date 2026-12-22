@@ -300,3 +300,13 @@ details.more summary { cursor: pointer; color: var(--ink-2); font-weight: 600; }
 .desk-only { display: none !important; }
 @media (min-width: 860px) { .desk-only { display: grid !important; } .phone-only { display: none !important; } }
 .avatar.sm { width: 48px; height: 48px; font-size: 24px; border-width: 3px; }
+.head-btn { padding: 18px 26px; font-size: 20px; }
+.list .task-title { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-size: 18px; line-height: 1.2; }
+@media (max-width: 480px) {
+  .card.pad-lg { padding: 20px; }
+  .stepper .num { font-size: 40px; }
+  .stepper .unit { font-size: 24px; }
+  .head-btn { padding: 14px 18px; font-size: 17px; min-height: 50px; }
+  .folder { width: 96px; height: 72px; }
+  .chip { padding: 5px 10px; font-size: 12px; }
+}

@@ -221,10 +221,10 @@ function renderHome() {
   const attention = open.filter((i) => ATTN.includes(statusOf(i)));
 
   const head = h('div', { class: 'card span-2 span-3-lg tap center-v', onclick: () => go('#/new') },
-    h('div', { class: 'row', style: 'gap:16px;flex-wrap:wrap' },
-      h('div', { class: 'grow', style: 'min-width:150px' },
+    h('div', { class: 'row', style: 'gap:12px' },
+      h('div', { class: 'grow', style: 'min-width:0' },
         h('div', { class: 'stepper' }, h('span', { class: 'num' }, String(open.length)), h('span', { class: 'unit' }, plural(open.length, 'задача', 'задачи', 'задач')))),
-      h('button', { class: 'btn grad', style: 'padding:20px 28px;font-size:21px', onclick: (e) => { e.stopPropagation(); go('#/new'); } }, 'Кинуть текст')));
+      h('button', { class: 'btn grad head-btn', onclick: (e) => { e.stopPropagation(); go('#/new'); } }, 'Кинуть текст')));
   const me = h('div', { class: 'card square tap desk-only', onclick: () => go('#/settings'), 'aria-label': 'Настройки' }, h('div', { class: 'avatar' }, '😎'));
 
   const live = liveCard(working[0], working.length);
@@ -237,7 +237,7 @@ function renderHome() {
       h('div', { class: 'kebab' }, h('i'), h('i'), h('i')),
       h('div', { class: `folder t${(i % 3) + 1}` }),
       h('div', { class: 'eyebrow', style: 'margin-top:22px' }, fresh ? 'ЖДЁТ ТЕБЯ' : 'РАЗДЕЛ'),
-      h('div', { class: 'big', style: 'font-size:clamp(24px,6.4vw,34px);white-space:pre-line' }, t.shortName || t.label),
+      h('div', { class: 'big', style: 'font-size:clamp(21px,5.4vw,34px);white-space:pre-line' }, t.shortName || t.label),
       h('div', { class: 'counts' },
         h('span', { title: 'в работе' }, icon('gearSm'), String(c('working') + c('queued'))),
         h('span', { title: 'на проверке' }, icon('eye'), String(c('review') + c('photos') + c('question'))),
@@ -298,9 +298,8 @@ function taskRow(i) {
     h('div', { class: 'row' },
       h('div', { class: `folder small t${(idx % 3) + 1}` }),
       h('div', { class: 'grow' },
-        h('div', { class: 'task-title ellipsis' }, i.title),
-        h('div', { class: 'small muted' }, `#${i.number} · ${ago(i.updated_at)}`)),
-      chip(statusOf(i))));
+        h('div', { class: 'task-title' }, i.title),
+        h('div', { class: 'row', style: 'gap:10px;margin-top:6px;flex-wrap:wrap' }, chip(statusOf(i)), h('span', { class: 'small muted' }, `#${i.number} · ${ago(i.updated_at)}`)))));
 }
 
 // ---------- section ----------
