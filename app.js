@@ -6,7 +6,7 @@ import { DemoGitHub } from './demo.js';
 const LS = { token: 'cs.token', repo: 'cs.repo', theme: 'cs.theme' };
 const BOT = '<!-- content-studio:bot -->';
 const STEPS = ['scout', 'plan', 'build', 'review', 'deliver'];
-const STEP_RU = { scout: 'ищет референсы в Canva', plan: 'раскладывает текст по слайдам', build: 'собирает дизайн в Canva', review: 'проверяет дизайн', fix: 'исправляет замечания ревьюера', revise: 'вносит твои правки', deliver: 'готовит превью' };
+const STEP_RU = { scout: 'ищет референсы в Canva', plan: 'раскладывает текст по слайдам', photos_gen: 'генерирует фото через Gemini', build: 'собирает дизайн в Canva', review: 'проверяет дизайн', fix: 'исправляет замечания ревьюера', revise: 'вносит твои правки', deliver: 'готовит превью' };
 const ATTN = ['photos', 'question', 'review', 'error'];
 const S = { gh: null, cfg: null, issues: [], comments: new Map(), demo: false, timer: null, drafts: {} };
 
@@ -361,7 +361,7 @@ function renderNew(typeKey) {
   notes.value = d.notes;
 
   const modes = S.cfg.photoModes;
-  const modeHint = { prompts: 'пришлю из Nano Banana', attached: 'добавлю ниже', generate: 'через Canva AI', none: 'возьми из референса' };
+  const modeHint = { prompts: 'пришлю из Nano Banana', attached: 'добавлю ниже', generate: 'через Gemini', none: 'возьми из референса' };
   const modeSeg = h('div', { class: 'seg two' }, Object.entries(modes).map(([k, label]) => h('button', {
     class: `opt ${d.photosMode === label ? 'on' : ''}`, onclick: () => { d.photosMode = label; renderNew(typeKey); },
   }, label.split(' — ')[0].replace(/\s*\(.*\)/, ''), h('small', null, modeHint[k]))));
@@ -461,7 +461,7 @@ function renderTask(n) {
     st === 'working' || st === 'queued'
       ? h('div', null,
         h('p', { class: 'lead' }, 'Агент ', h('b', null, progress ? STEP_RU[progress.stage] || progress.stage : 'скоро начнёт'), progress && progress.since ? ` · ${ago(progress.since)}` : ''),
-        h('div', { class: 'steps' }, STEPS.map((s, i) => { const idx = progress ? STEPS.indexOf(['fix', 'revise'].includes(progress.stage) ? 'build' : progress.stage) : -1; return h('i', { class: i < idx ? 'on' : i === idx ? 'now' : '' }); })))
+        h('div', { class: 'steps' }, STEPS.map((s, i) => { const idx = progress ? STEPS.indexOf(['fix', 'revise'].includes(progress.stage) ? 'build' : progress.stage === 'photos_gen' ? 'plan' : progress.stage) : -1; return h('i', { class: i < idx ? 'on' : i === idx ? 'now' : '' }); })))
       : null,
     delivery && delivery.design ? h('a', { class: 'btn grad block mt', href: delivery.design.edit_url || delivery.design.view_url, target: '_blank', rel: 'noopener' }, 'Открыть в Canva', icon('ext')) : null);
 
