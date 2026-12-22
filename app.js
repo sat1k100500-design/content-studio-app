@@ -562,7 +562,7 @@ function botCard(c, issue) {
           h('div', { class: 'label' }, tr('Промпты для фото ({n})', { n: d.photo_prompts.length })),
           d.photo_prompts.map((p, i) => h('div', { class: 'card', style: 'padding:16px;border-radius:24px' },
             h('div', { class: 'row', style: 'margin-bottom:10px' },
-              h('div', { class: 'grow task-title', style: 'font-size:17px' }, `${tr('Фото')} ${i + 1}${p.slide ? ` · ${tr('слайд')} ${p.slide}` : ''}`),
+              h('div', { class: 'grow task-title', style: 'font-size:17px' }, `${tr('Фото')} ${p.n || i + 1}${p.slide ? ` · ${tr('слайд')} ${p.slide}` : ''}`),
               h('span', { class: 'aspect' }, p.aspect || '?')),
             p.what ? h('div', { class: 'small muted', style: 'margin-bottom:10px' }, p.what) : null,
             h('div', { class: 'prompt' }, p.prompt),
