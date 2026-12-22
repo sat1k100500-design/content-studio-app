@@ -622,21 +622,38 @@ async function send(n, body, quiet) {
 
 // ---------- settings / login ----------
 function renderLogin(err) {
-  const repo = h('input', { class: 'input', placeholder: 'владелец/репозиторий', value: localStorage.getItem(LS.repo) || '' });
-  const token = h('input', { class: 'input', type: 'password', placeholder: 'github_pat_…', autocomplete: 'off' });
+  const noAuto = { autocomplete: 'off', autocapitalize: 'off', autocorrect: 'off', spellcheck: 'false' };
+  const repo = h('input', { class: 'input', placeholder: 'владелец/репозиторий', value: localStorage.getItem(LS.repo) || '', ...noAuto });
+  const token = h('input', { class: 'input', type: 'password', placeholder: 'github_pat_…', ...noAuto });
+  const show = h('button', { class: 'btn ghost', style: 'flex:none;padding:8px 4px;min-height:0', onclick: () => { token.type = token.type === 'password' ? 'text' : 'password'; show.textContent = token.type === 'password' ? 'показать' : 'скрыть'; } }, 'показать');
+  const hint = h('p', { class: 'small', style: 'margin:0;color:var(--err)' });
   const btn = h('button', { class: 'btn grad block mt', onclick: async () => {
+    const tok = cleanToken(token.value);
+    const rep = repo.value.trim().replace(/^https?:\/\/github\.com\//i, '').replace(/\/+$/, '').replace(/\.git$/, '');
+    hint.textContent = '';
+    if (!/^(github_pat_|ghp_)[A-Za-z0-9_]{20,}$/.test(tok)) {
+      hint.textContent = tok
+        ? `Это не похоже на токен: он начинается с github_pat_ и длиной около 90 символов (сейчас ${tok.length}). Скопируй его целиком кнопкой копирования на странице GitHub сразу после создания.`
+        : 'Вставь токен.';
+      return;
+    }
+    if (!/^[^/\s]+\/[^/\s]+$/.test(rep)) { hint.textContent = 'Репозиторий пишется как владелец/название, например sat1k100500-design/content-studio.'; return; }
     btn.disabled = true; btn.replaceChildren(h('span', { class: 'spinner' }), 'Проверяю…');
     try {
-      const gh = new GitHub(token.value.trim(), repo.value.trim());
+      const gh = new GitHub(tok, rep);
       await gh.repoInfo();
       await gh.config();
-      localStorage.setItem(LS.token, token.value.trim());
-      localStorage.setItem(LS.repo, repo.value.trim());
+      localStorage.setItem(LS.token, tok);
+      localStorage.setItem(LS.repo, rep);
       location.hash = '#/';
       location.reload();
     } catch (e) {
       btn.disabled = false; btn.replaceChildren('Подключить');
-      toast(`Не подключилось: ${e.message}`, 6000);
+      hint.textContent = e.status === 401
+        ? 'GitHub не узнал токен (401): он скопирован не целиком, с лишними символами или уже удалён. Создай новый и скопируй его кнопкой копирования сразу после создания — GitHub показывает токен только один раз.'
+        : e.status === 404 || e.status === 403
+          ? `Токен работает, но не видит репозиторий ${rep} (${e.status}). Проверь в настройках токена: Repository access → Only select repositories → content-studio; Permissions → Issues и Contents: Read and write.`
+          : `Не подключилось: ${e.message}`;
     }
   } }, 'Подключить');
   mount(
@@ -648,7 +665,7 @@ function renderLogin(err) {
         err ? h('div', { class: 'card' }, h('p', { class: 'lead', style: 'margin:0;color:var(--err)' }, err)) : null,
         h('div', { class: 'card pad-lg stack' },
           h('div', { class: 'field' }, h('label', null, 'Репозиторий'), repo),
-          h('div', { class: 'field' }, h('label', null, 'Токен'), token),
+          h('div', { class: 'field' }, h('div', { class: 'row' }, h('label', { class: 'grow label' }, 'Токен'), show), token, hint),
           h('details', { class: 'more' }, h('summary', null, 'Как сделать токен'),
             h('ol', { class: 'lead small', style: 'padding-left:20px' },
               h('li', null, 'Открой ', h('a', { href: 'https://github.com/settings/personal-access-tokens/new', target: '_blank', rel: 'noopener' }, 'github.com → Fine-grained token'), '.'),
@@ -657,6 +674,14 @@ function renderLogin(err) {
               h('li', null, 'Generate token → скопируй и вставь сюда.'))),
           btn),
         h('a', { class: 'btn ghost block', href: '?demo' }, 'Посмотреть демо без входа'))));
+}
+
+/** Tokens pasted on phones often carry spaces, line breaks, zero-width characters or a "Bearer " prefix. */
+function cleanToken(value) {
+  return String(value || '')
+    .replace(/[\s​-‍⁠﻿]/g, '')
+    .replace(/^bearer/i, '')
+    .replace(/^["'«“]+|["'»”]+$/g, '');
 }
 
 function renderSettings() {
