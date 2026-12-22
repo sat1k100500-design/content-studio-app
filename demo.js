@@ -4,11 +4,11 @@ const DEMO_BOT = '<!-- content-studio:bot -->';
 const bot = (data, text = '') => `${DEMO_BOT}\n<!-- content-studio:data:${enc(data)} -->\n${text}`;
 const minsAgo = (m) => new Date(Date.now() - m * 60000).toISOString();
 
-const FIELD_LABELS = { date: 'Дата публикации', topic: 'Тема (коротко)', format: 'Формат', text: 'Текст', spanish: 'Испанский текст', photosMode: 'Фото', photos: 'Файлы фото', notes: 'Пожелания' };
+const FIELD_LABELS = { date: 'Дата публикации', topic: 'Тема (коротко)', format: 'Формат', text: 'Текст', spanish: 'Испанский текст', refs: 'Референсы', photosMode: 'Фото', photos: 'Файлы фото', notes: 'Пожелания' };
 const PHOTO_MODES = { prompts: 'Напиши промпты — я сгенерирую и пришлю', attached: 'Фото прикреплены ниже', generate: 'Сгенерируй сам (Gemini)', none: 'Без новых фото' };
 const F = (id, key, type, extra = {}) => ({ id, key, type, label: FIELD_LABELS[key], ...extra });
 const baseFields = [F('date', 'date', 'input', { required: true }), F('topic', 'topic', 'input', { placeholder: 'генеральная уборка' })];
-const tail = [F('photos_mode', 'photosMode', 'dropdown', { options: Object.values(PHOTO_MODES), default: 0 }), F('photos', 'photos', 'textarea'), F('notes', 'notes', 'textarea', { placeholder: 'на 1 — моё фото' })];
+const tail = [F('refs', 'refs', 'textarea', { placeholder: 'обложка как на 1, плашки как на 2' }), F('photos_mode', 'photosMode', 'dropdown', { options: Object.values(PHOTO_MODES), default: 0 }), F('photos', 'photos', 'textarea'), F('notes', 'notes', 'textarea', { placeholder: 'на 1 — моё фото' })];
 
 export const GENERIC_CONFIG = {
   version: 1,

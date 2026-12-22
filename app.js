@@ -326,7 +326,7 @@ function renderSection(key) {
 // ---------- new task ----------
 function renderNew(typeKey) {
   const t = S.cfg.types.find((x) => x.key === typeKey) || null;
-  const d = S.drafts[typeKey || '_'] || (S.drafts[typeKey || '_'] = { date: defaultDate(), topic: '', text: '', notes: '', format: null, spanish: null, photosMode: null, photos: [] });
+  const d = S.drafts[typeKey || '_'] || (S.drafts[typeKey || '_'] = { date: defaultDate(), topic: '', text: '', notes: '', format: null, spanish: null, photosMode: null, photos: [], refs: [], refsText: '' });
 
   const typeSeg = h('div', { class: `seg ${S.cfg.types.length % 2 ? '' : 'two'}` }, S.cfg.types.map((x) => h('button', {
     class: `opt ${t === x ? 'on' : ''}`,
@@ -364,12 +364,20 @@ function renderNew(typeKey) {
   const modes = S.cfg.photoModes;
   const photosField = field('photos_mode');
   if (!d.photosMode) d.photosMode = photosField?.options?.[photosField.default || 0] || modes.prompts;
-  const modeHint = { prompts: 'пришлю из Nano Banana', attached: 'добавлю ниже', generate: 'через Gemini', none: 'возьми из референса' };
+  const modeHint = { prompts: 'пришлю из Nano Banana', attached: 'добавлю ниже', generate: 'через Gemini', none: 'возьми из старых макетов' };
   const modeSeg = h('div', { class: 'seg two' }, Object.entries(modes).map(([k, label]) => h('button', {
     class: `opt ${d.photosMode === label ? 'on' : ''}`, onclick: () => { d.photosMode = label; d.photosPicked = true; renderNew(typeKey); },
   }, label.split(' — ')[0].replace(/\s*\(.*\)/, ''), h('small', null, modeHint[k]))));
 
   const photosBox = photoPicker(d.photos, () => renderNew(typeKey));
+  const refsField = field('refs');
+  const refsText = h('textarea', { class: 'textarea sm', placeholder: refsField?.placeholder ? `Ссылка Canva или что нравится: ${refsField.placeholder}` : '', oninput: (e) => { d.refsText = e.target.value; } });
+  refsText.value = d.refsText;
+  const refsCard = refsField ? h('div', { class: 'card pad-lg' },
+    h('div', { class: 'eyebrow' }, sun(), 'РЕФЕРЕНСЫ', h('span', { class: 'muted', style: 'text-transform:none;letter-spacing:0;font-weight:500' }, ' — если есть')),
+    h('p', { class: 'lead', style: 'margin:6px 0 14px' }, 'Скинь дизайны, ', h('b', null, 'в стиле которых'), ' хочешь оформление.'),
+    photoPicker(d.refs, () => renderNew(typeKey)),
+    h('div', { class: 'mt' }, refsText)) : null;
 
   const submit = h('button', { class: 'btn grad block', onclick: () => submitNew(t, d, submit) }, icon('send'), 'Отправить агенту');
   mount(
@@ -385,6 +393,7 @@ function renderNew(typeKey) {
         h('p', { class: 'lead', style: 'margin:6px 0 14px' }, 'Вставь как есть — агент ', h('b', null, 'ничего не сокращает'), ' и не переписывает.'),
         text),
       dropdown('spanish', 'spanish'),
+      refsCard,
       h('div', { class: 'field' }, h('label', null, 'Фото'), modeSeg, photosField?.description ? h('p', { class: 'small muted', style: 'margin:4px 4px 0' }, photosField.description) : null),
       h('div', { class: 'card' }, h('div', { class: 'eyebrow mb' }, 'ФАЙЛЫ ФОТО', h('span', { class: 'muted', style: 'text-transform:none;letter-spacing:0;font-weight:500' }, ' — можно позже')), photosBox),
       h('div', { class: 'card' }, h('div', { class: 'field' }, h('label', null, 'Пожелания'), notes))),
@@ -406,11 +415,12 @@ async function submitNew(t, d, btn) {
   if (!d.text.trim()) return toast('Вставь текст');
   if (!/^\d{1,2}\.\d{1,2}$/.test(d.date.trim())) return toast('Дата в виде ДД.ММ, например 24.12');
   btn.disabled = true;
-  btn.replaceChildren(h('span', { class: 'spinner' }), d.photos.length ? 'Загружаю фото…' : 'Отправляю…');
+  btn.replaceChildren(h('span', { class: 'spinner' }), d.photos.length || d.refs.length ? 'Загружаю картинки…' : 'Отправляю…');
   try {
     const links = await uploadPhotos(d.photos);
+    const refLinks = t.fields.some((f) => f.key === 'refs') ? await uploadPhotos(d.refs, 'ref-') : [];
     const L = S.cfg.fieldLabels;
-    const val = { date: d.date.trim(), topic: d.topic.trim(), format: d.format, text: d.text.replace(/\s+$/, ''), spanish: d.spanish, photosMode: d.photosMode, photos: links.map((u, i) => `![Фото ${i + 1}](${u})`).join('\n'), notes: d.notes.trim() };
+    const val = { date: d.date.trim(), topic: d.topic.trim(), format: d.format, text: d.text.replace(/\s+$/, ''), spanish: d.spanish, refs: [d.refsText.trim(), refLinks.map((u, i) => `![Референс ${i + 1}](${u})`).join('\n')].filter(Boolean).join('\n\n'), photosMode: d.photosMode, photos: links.map((u, i) => `![Фото ${i + 1}](${u})`).join('\n'), notes: d.notes.trim() };
     const order = t.fields.filter((f) => f.type !== 'markdown').map((f) => f.key);
     const body = order.map((k) => `### ${L[k]}\n\n${val[k] || '_No response_'}`).join('\n\n');
     const title = `${t.titlePrefix}${val.date}${val.topic ? ' · ' + val.topic : ''}`;
@@ -426,7 +436,7 @@ async function submitNew(t, d, btn) {
   }
 }
 
-async function uploadPhotos(files) {
+async function uploadPhotos(files, prefix = '') {
   if (!files.length) return [];
   const branch = S.cfg.uploadsBranch || 'uploads';
   await S.gh.ensureBranch(branch);
@@ -434,7 +444,7 @@ async function uploadPhotos(files) {
   const out = [];
   for (const [i, f] of files.entries()) {
     const ext = (f.name.match(/\.[a-z0-9]{2,5}$/i) || ['.jpg'])[0].toLowerCase();
-    const name = `${Date.now().toString(36)}-${i + 1}${ext}`;
+    const name = `${prefix}${Date.now().toString(36)}-${i + 1}${ext}`;
     out.push(await S.gh.upload(f, branch, `uploads/${day}/${name}`));
   }
   return out;
@@ -472,6 +482,7 @@ function renderTask(n) {
     h('details', { class: 'more' }, h('summary', null, `Твой текст · ${form.date || ''}${form.photosMode ? ' · ' + form.photosMode.split(' — ')[0] : ''}`),
       h('div', { class: 'pre mt', style: 'font-size:16px' }, form.text || ''),
       form.notes ? h('p', { class: 'lead small' }, h('b', null, 'Пожелания: '), form.notes) : null,
+      form.refs ? h('div', null, h('p', { class: 'lead small' }, h('b', null, 'Референсы: '), form.refs.replace(/!\[[^\]]*\]\([^)]*\)/g, '').trim()), photosOf(form.refs, 'Референс')) : null,
       photosOf(form.photos || '')));
 
   const items = (cs || []).map((c) => (isBot(c.body) ? botCard(c, issue) : userBubble(c))).filter(Boolean);
@@ -482,11 +493,11 @@ function renderTask(n) {
     dockFor(issue, st));
 }
 
-function photosOf(md) {
+function photosOf(md, name = 'Фото') {
   const urls = imageUrls(md);
   if (!urls.length) return null;
   const gallery = urls.map((u, i) => ({
-    label: `Фото ${i + 1}`,
+    label: `${name} ${i + 1}`,
     load: () => resolveUrl(u),
   }));
   return h('div', { class: 'photos mt' }, urls.map((u, i) => remoteImg(u, i + 1, gallery, i)));
