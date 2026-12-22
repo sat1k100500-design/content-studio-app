@@ -3,7 +3,7 @@
 import { GitHub, repoFileRef } from './github.js';
 import { DemoGitHub } from './demo.js';
 
-const LS = { token: 'cs.token', repo: 'cs.repo', theme: 'cs.theme' };
+const LS = { token: 'cs.token', repo: 'cs.repo', theme: 'cs.theme', avatar: 'cs.avatar', bg: 'cs.bg', bgPhoto: 'cs.bgPhoto' };
 const BOT = '<!-- content-studio:bot -->';
 const STEPS = ['scout', 'plan', 'build', 'review', 'deliver'];
 const STEP_RU = { scout: 'ищет референсы в Canva', plan: 'раскладывает текст по слайдам', photos_gen: 'генерирует фото через Gemini', build: 'собирает дизайн в Canva', review: 'проверяет дизайн', fix: 'исправляет замечания ревьюера', revise: 'вносит твои правки', deliver: 'готовит превью' };
@@ -27,6 +27,8 @@ const $app = () => document.getElementById('app');
 const ICON = {
   back: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>',
   gear: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>',
+  user: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8.5" r="4"/><path d="M4.5 20a7.5 7.5 0 0 1 15 0"/></svg>',
+  doc: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h5"/></svg>',
   sun: '<svg class="sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.6" fill="#ffc12e"/><g stroke="#ffc12e" stroke-width="2.2" stroke-linecap="round"><path d="M12 1.8v2.6M12 19.6v2.6M1.8 12h2.6M19.6 12h2.6M4.8 4.8l1.8 1.8M17.4 17.4l1.8 1.8M4.8 19.2l1.8-1.8M17.4 6.6l1.8-1.8"/></g></svg>',
   up: '<svg viewBox="0 0 22 14" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 11l7-7 7 7"/></svg>',
   down: '<svg viewBox="0 0 22 14" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 3l7 7 7-7"/></svg>',
@@ -40,6 +42,10 @@ const ICON = {
 };
 const icon = (name, cls = '') => h('span', { class: `ic ${cls}`, html: ICON[name], 'aria-hidden': 'true', style: 'display:inline-grid;place-items:center' });
 const sun = () => h('span', { html: ICON.sun, style: 'display:inline-grid' });
+function avatarEl(cls = '') {
+  const src = localStorage.getItem(LS.avatar);
+  return h('div', { class: `avatar ${cls}` }, src ? h('img', { src, alt: '' }) : icon('user'));
+}
 
 function rich(text) {
   // **bold** only; everything else is plain text
@@ -185,6 +191,8 @@ function currentRoute() {
   if (p[0] === 't' && p[1]) return { name: 'task', n: Number(p[1]) };
   if (p[0] === 's' && p[1]) return { name: 'section', type: p[1] };
   if (p[0] === 'new') return { name: 'new', type: p[1] || null };
+  if (p[0] === 'rules' && p[1]) return { name: 'rule', file: decodeURIComponent(p.slice(1).join('/')) };
+  if (p[0] === 'rules') return { name: 'rules' };
   if (p[0] === 'settings') return { name: 'settings' };
   return { name: 'home' };
 }
@@ -196,6 +204,8 @@ function route() {
   if (r.name === 'task') renderTask(r.n);
   else if (r.name === 'section') renderSection(r.type);
   else if (r.name === 'new') renderNew(r.type);
+  else if (r.name === 'rules') renderRules();
+  else if (r.name === 'rule') renderRuleFile(r.file);
   else if (r.name === 'settings') renderSettings();
   else renderHome();
   if (keep) window.scrollTo(0, y); else window.scrollTo(0, 0);
@@ -227,7 +237,7 @@ function renderHome() {
       h('div', { class: 'grow', style: 'min-width:0' },
         h('div', { class: 'stepper' }, h('span', { class: 'num' }, String(open.length)), h('span', { class: 'unit' }, plural(open.length, 'задача', 'задачи', 'задач')))),
       h('button', { class: 'btn grad head-btn', onclick: (e) => { e.stopPropagation(); go('#/new'); } }, 'Кинуть текст')));
-  const me = h('div', { class: 'card square tap desk-only', onclick: () => go('#/settings'), 'aria-label': 'Настройки' }, h('div', { class: 'avatar' }, '😎'));
+  const me = h('div', { class: 'card square tap desk-only', onclick: () => go('#/settings'), 'aria-label': 'Настройки' }, avatarEl());
 
   const live = liveCard(working[0], working.length);
 
@@ -267,7 +277,7 @@ function renderHome() {
     h('div', { class: 'list mt' }, recent.map(taskRow))) : null;
 
   mount(
-    topbar(h('span', null, 'Студия', h('span', { class: 'soft' }, ' контента')), { right: h('button', { class: 'icon-btn phone-only', style: 'padding:0;overflow:hidden', 'aria-label': 'Настройки', onclick: () => go('#/settings') }, h('div', { class: 'avatar sm' }, '😎')) }),
+    topbar(h('span', null, 'Студия', h('span', { class: 'soft' }, ' контента')), { right: h('button', { class: 'icon-btn phone-only', style: 'padding:0;overflow:hidden', 'aria-label': 'Настройки', onclick: () => go('#/settings') }, avatarEl('sm')) }),
     h('div', { class: 'grid' }, head, me, live, ...sections, plusTile, ...attn, recentCard),
   );
 }
@@ -1011,23 +1021,185 @@ function cleanToken(value) {
     .replace(/^["'«“]+|["'»”]+$/g, '');
 }
 
+const BG_PRESETS = [
+  { id: 'default', label: 'Стандарт', style: 'background:linear-gradient(145deg,#e4e4e6,#f4f4f6)' },
+  { id: 'silk', label: 'Тёплый шёлк', style: 'background:linear-gradient(145deg,#ffe6d5,#f9d8ea,#e4e9f5)' },
+  { id: 'lavender', label: 'Лаванда', style: 'background:linear-gradient(145deg,#dfd8ff,#ffdce8)' },
+  { id: 'mint', label: 'Мята', style: 'background:linear-gradient(145deg,#d2f3e8,#dcebff)' },
+  { id: 'midnight', label: 'Полночь', dark: true, style: 'background:linear-gradient(145deg,#0d1122,#26214d)' },
+];
+
+function resizeImageDataUrl(file, { maxSide = 1200, square = false, quality = 0.82 } = {}) {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      try {
+        let sx = 0, sy = 0, sw = img.naturalWidth, sh = img.naturalHeight;
+        let dw, dh;
+        if (square) {
+          const side = Math.min(sw, sh);
+          sx = Math.round((sw - side) / 2);
+          sy = Math.round((sh - side) / 2);
+          sw = sh = side;
+          dw = dh = Math.min(maxSide, side);
+        } else {
+          const scale = Math.min(1, maxSide / Math.max(sw, sh));
+          dw = Math.max(1, Math.round(sw * scale));
+          dh = Math.max(1, Math.round(sh * scale));
+        }
+        const c = document.createElement('canvas');
+        c.width = dw; c.height = dh;
+        c.getContext('2d').drawImage(img, sx, sy, sw, sh, 0, 0, dw, dh);
+        resolve(c.toDataURL('image/jpeg', quality));
+      } catch (e) { reject(e); } finally { URL.revokeObjectURL(url); }
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('Не удалось прочитать картинку')); };
+    img.src = url;
+  });
+}
+
 function renderSettings() {
   const theme = localStorage.getItem(LS.theme) || 'auto';
+  const bg = localStorage.getItem(LS.bg) || 'default';
+  const bgPhoto = localStorage.getItem(LS.bgPhoto);
+  const hasAvatar = !!localStorage.getItem(LS.avatar);
+
+  const avatarInput = h('input', {
+    type: 'file', accept: 'image/*', class: 'hidden',
+    onchange: async (e) => {
+      const f = e.target.files && e.target.files[0]; if (!f) return;
+      try {
+        const data = await resizeImageDataUrl(f, { maxSide: 256, square: true, quality: 0.85 });
+        localStorage.setItem(LS.avatar, data);
+        toast('Фото профиля обновлено');
+        renderSettings();
+      } catch (err) { toast(err.message || 'Не удалось сохранить фото'); }
+    },
+  });
+
+  const bgInput = h('input', {
+    type: 'file', accept: 'image/*', class: 'hidden',
+    onchange: async (e) => {
+      const f = e.target.files && e.target.files[0]; if (!f) return;
+      try {
+        const data = await resizeImageDataUrl(f, { maxSide: 1200, square: false, quality: 0.78 });
+        localStorage.setItem(LS.bgPhoto, data);
+        localStorage.setItem(LS.bg, 'photo');
+        applyTheme();
+        toast('Фон обновлён');
+        renderSettings();
+      } catch {
+        toast('Фото слишком тяжёлое для памяти браузера — попробуй другое');
+      }
+    },
+  });
+
+  const photoSwatch = h('button', {
+    class: `bg-swatch ${bg === 'photo' && bgPhoto ? 'on dark-lbl' : ''}`,
+    style: bgPhoto ? `background-image:url(${bgPhoto})` : 'background:linear-gradient(145deg,#ffb15e,#f47aa3,#5366ff)',
+    onclick: () => (bgPhoto && bg !== 'photo' ? (localStorage.setItem(LS.bg, 'photo'), applyTheme(), renderSettings()) : bgInput.click()),
+  }, h('span', null, bgPhoto ? 'Своё фото' : '+ Своё фото'));
+
   mount(
     topbar('Настройки', { back: '#/' }),
     h('div', { class: 'stack' },
       h('div', { class: 'card pad-lg' },
-        h('div', { class: 'row', style: 'gap:18px' }, h('div', { class: 'avatar' }, '😎'),
-          h('div', { class: 'grow' }, h('div', { class: 'eyebrow' }, S.demo ? 'ДЕМО' : 'ПОДКЛЮЧЕНО'), h('div', { class: 'task-title' }, S.demo ? 'demo/content-studio' : S.gh.repo)))),
+        h('div', { class: 'row', style: 'gap:18px' }, avatarEl(),
+          h('div', { class: 'grow', style: 'min-width:0' },
+            h('div', { class: 'eyebrow' }, S.demo ? 'ДЕМО' : 'ПОДКЛЮЧЕНО'),
+            h('div', { class: 'task-title ellipsis' }, S.demo ? 'demo/content-studio' : S.gh.repo))),
+        h('div', { class: 'btn-row mt' },
+          avatarInput,
+          h('button', { class: 'btn soft sm', onclick: () => avatarInput.click() }, hasAvatar ? 'Сменить фото' : 'Загрузить фото'),
+          hasAvatar ? h('button', { class: 'btn ghost sm', onclick: () => { localStorage.removeItem(LS.avatar); toast('Стандартный значок'); renderSettings(); } }, 'Убрать') : null)),
       h('div', { class: 'field' }, h('label', null, 'Тема'),
         h('div', { class: 'seg' }, [['auto', 'Как в системе'], ['light', 'Светлая'], ['dark', 'Тёмная']].map(([k, l]) => h('button', { class: `opt ${theme === k ? 'on' : ''}`, onclick: () => { localStorage.setItem(LS.theme, k); applyTheme(); renderSettings(); } }, l)))),
-      h('div', { class: 'card' },
-        h('p', { class: 'lead', style: 'margin-top:0' }, 'Правила для каждого раздела лежат в папке ', h('b', null, 'rules/'), ' приватного репозитория — их можно править прямо на GitHub.'),
-        S.demo ? null : h('a', { class: 'btn soft block mt', href: `https://github.com/${S.gh.repo}/tree/main/rules`, target: '_blank', rel: 'noopener' }, 'Открыть правила', icon('ext')),
-        S.demo ? null : h('a', { class: 'btn soft block mt', href: `https://github.com/${S.gh.repo}/issues`, target: '_blank', rel: 'noopener' }, 'Все задачи на GitHub', icon('ext'))),
+      h('div', { class: 'card pad-lg' },
+        h('div', { class: 'eyebrow' }, 'ФОН ПРИЛОЖЕНИЯ'),
+        h('div', { class: 'bg-grid mt' },
+          BG_PRESETS.map((p) => h('button', {
+            class: `bg-swatch ${bg === p.id ? 'on' : ''} ${p.dark ? 'dark-lbl' : ''}`,
+            style: p.style,
+            onclick: () => { localStorage.setItem(LS.bg, p.id); applyTheme(); renderSettings(); },
+          }, h('span', null, p.label))),
+          photoSwatch),
+        bgInput,
+        h('div', { class: 'btn-row mt' },
+          h('button', { class: 'btn soft sm', onclick: () => bgInput.click() }, bgPhoto ? 'Загрузить другое фото фона' : 'Выбрать фото из галереи'),
+          bgPhoto ? h('button', { class: 'btn ghost sm', onclick: () => { localStorage.removeItem(LS.bgPhoto); localStorage.setItem(LS.bg, 'default'); applyTheme(); toast('Возвращён стандартный фон'); renderSettings(); } }, 'Сбросить') : null)),
+      h('div', { class: 'card pad-lg' },
+        h('div', { class: 'eyebrow' }, 'ПРАВИЛА СТУДИИ'),
+        h('p', { class: 'lead', style: 'margin-top:8px' }, 'Правила дизайна, шрифтов и брендов из папки ', h('b', null, 'rules/'), ' — можно читать и править прямо здесь.'),
+        h('button', { class: 'btn grad block mt', onclick: () => go('#/rules') }, icon('doc'), 'Открыть правила'),
+        S.demo ? null : h('a', { class: 'btn soft block mt-s', href: `https://github.com/${S.gh.repo}/issues`, target: '_blank', rel: 'noopener' }, 'Все задачи на GitHub', icon('ext'))),
       S.demo
         ? h('a', { class: 'btn grad block', href: location.pathname }, 'Выйти из демо')
         : h('button', { class: 'btn soft block', onclick: () => { if (confirm('Выйти и забыть токен на этом устройстве?')) { localStorage.removeItem(LS.token); location.reload(); } } }, 'Выйти')));
+}
+
+function renderRules() {
+  mount(topbar('Правила', { back: '#/settings' }), h('div', { class: 'card empty' }, h('div', { class: 'spinner dark', style: 'margin:0 auto' })));
+  S.gh.listDir('rules').then((files) => {
+    if (currentRoute().name !== 'rules') return;
+    const sorted = [...files].sort((a, b) => a.name.localeCompare(b.name));
+    mount(
+      topbar('Правила', { back: '#/settings' }),
+      h('div', { class: 'stack' },
+        h('div', { class: 'card' }, h('p', { class: 'lead small', style: 'margin:0' }, 'Нажми на файл, чтобы посмотреть или отредактировать. Изменения сохраняются прямо в твой приватный репозиторий.')),
+        sorted.length
+          ? h('div', { class: 'list' }, sorted.map((f) => h('div', { class: 'card tap', onclick: () => go(`#/rules/${encodeURIComponent(f.name)}`) },
+            h('div', { class: 'row' },
+              h('div', { class: 'rule-icon' }, icon('doc')),
+              h('div', { class: 'grow', style: 'min-width:0' },
+                h('div', { class: 'task-title ellipsis' }, f.name),
+                h('div', { class: 'small muted mt-s' }, f.size ? `${Math.max(1, Math.round(f.size / 1024))} КБ · rules/${f.name}` : `rules/${f.name}`))))))
+          : h('div', { class: 'card empty' }, 'Папка rules/ пуста.')));
+  }).catch((e) => {
+    if (currentRoute().name !== 'rules') return;
+    mount(topbar('Правила', { back: '#/settings' }), h('div', { class: 'card pad-lg' }, h('div', { class: 'eyebrow' }, '⚠️ ОШИБКА'), h('p', { class: 'lead' }, `Не удалось загрузить rules/: ${e.message}`)));
+  });
+}
+
+function renderRuleFile(name) {
+  const path = `rules/${name}`;
+  mount(topbar(name, { back: '#/rules' }), h('div', { class: 'card empty' }, h('div', { class: 'spinner dark', style: 'margin:0 auto' })));
+  S.gh.readFile(path).then((f) => {
+    if (currentRoute().name !== 'rule' || currentRoute().file !== name) return;
+    let curSha = f.sha;
+    let savedText = f.text;
+    const ta = h('textarea', { class: 'textarea rule-editor', spellcheck: 'false' });
+    ta.value = f.text;
+    const saveBtn = h('button', {
+      class: 'btn grad block',
+      onclick: async () => {
+        if (ta.value === savedText) return toast('Изменений нет');
+        saveBtn.disabled = true;
+        saveBtn.replaceChildren(h('span', { class: 'spinner' }), 'Сохраняю…');
+        try {
+          const res = await S.gh.writeFile(path, ta.value, curSha, `edit ${path} from app`);
+          curSha = (res && res.content && res.content.sha) || curSha;
+          savedText = ta.value;
+          toast('Правило сохранено ✨');
+        } catch (err) {
+          toast(`Не удалось сохранить: ${err.message}`, 5000);
+        } finally {
+          saveBtn.disabled = false;
+          saveBtn.replaceChildren(icon('check'), 'Сохранить');
+        }
+      },
+    }, icon('check'), 'Сохранить');
+    mount(
+      topbar(name, { back: '#/rules' }),
+      h('div', { class: 'stack' },
+        h('div', { class: 'card pad-lg' },
+          h('div', { class: 'eyebrow mb' }, path),
+          ta)),
+      h('div', { class: 'dock' }, saveBtn));
+  }).catch((e) => {
+    if (currentRoute().name !== 'rule') return;
+    mount(topbar(name, { back: '#/rules' }), h('div', { class: 'card pad-lg' }, h('div', { class: 'eyebrow' }, '⚠️ ОШИБКА'), h('p', { class: 'lead' }, `Не удалось открыть ${path}: ${e.message}`)));
+  });
 }
 
 function renderFatal(e) {
@@ -1035,8 +1207,21 @@ function renderFatal(e) {
 }
 
 function applyTheme() {
+  const root = document.documentElement;
   const t = localStorage.getItem(LS.theme);
-  if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t; else delete document.documentElement.dataset.theme;
+  if (t === 'light' || t === 'dark') root.dataset.theme = t; else delete root.dataset.theme;
+  const bg = localStorage.getItem(LS.bg) || 'default';
+  const bgPhoto = localStorage.getItem(LS.bgPhoto);
+  if (bg === 'photo' && bgPhoto) {
+    root.dataset.bg = 'photo';
+    root.style.setProperty('--bg-photo', `url("${bgPhoto}")`);
+  } else if (bg && bg !== 'default') {
+    root.dataset.bg = bg;
+    root.style.removeProperty('--bg-photo');
+  } else {
+    delete root.dataset.bg;
+    root.style.removeProperty('--bg-photo');
+  }
 }
 
 // ---------- dates ----------

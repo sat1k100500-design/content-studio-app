@@ -128,4 +128,22 @@ export class DemoGitHub {
   async ensureBranch() {}
   async upload(file, branch, path) { return URL.createObjectURL(file) + `#${path}`; }
   async fileUrl(path) { return path; }
+  async listDir(dir) {
+    this._rules ||= {
+      'rules/brand-stories.md': '# Правила сторис 9:16\n\n- Текст переносится дословно, без сокращений.\n- Безопасные зоны: сверху 220px, снизу 250px.\n- Каждый слайд с новой композицией из архива.',
+      'rules/brand-post.md': '# Правила постов и каруселей 4:5\n\n- Размер слайда: 1080×1350.\n- Минимум 30% свободного пространства на слайде.\n- Обложка крупным заголовком, логотип в углу.',
+      'rules/process.md': '# Общий процесс\n\n- Старые дизайны не редактируем — только копия.\n- Перед сдачей все слайды проверяет независимый ревьюер.',
+    };
+    const pref = `${dir.replace(/\/+$/, '')}/`;
+    return Object.keys(this._rules).filter((k) => k.startsWith(pref)).map((p) => ({ name: p.slice(pref.length), path: p, type: 'file', size: this._rules[p].length }));
+  }
+  async readFile(path) {
+    await this.listDir('rules');
+    return { path, name: path.split('/').pop(), sha: 'demo', text: this._rules[path] || '' };
+  }
+  async writeFile(path, text) {
+    await this.listDir('rules');
+    this._rules[path] = text;
+    return { content: { sha: 'demo' } };
+  }
 }

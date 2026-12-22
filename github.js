@@ -80,6 +80,32 @@ export class GitHub {
     await this.req(this.r(`/contents/${encPath(path)}`), { method: 'PUT', body: { message: `upload ${path}`, content, branch } });
     return `https://github.com/${this.repo}/blob/${branch}/${encPath(path)}?raw=true`;
   }
+
+  /** List files inside a directory of the default branch (e.g. 'rules'). */
+  async listDir(path) {
+    const items = await this.req(this.r(`/contents/${encPath(path)}`));
+    return Array.isArray(items) ? items.filter((x) => x.type === 'file') : [];
+  }
+
+  /** Read a UTF-8 text file from the default branch → { text, sha, path, name }. */
+  async readFile(path) {
+    const j = await this.req(this.r(`/contents/${encPath(path)}`));
+    const bin = atob(String(j.content || '').replace(/\s/g, ''));
+    const text = new TextDecoder().decode(Uint8Array.from(bin, (c) => c.charCodeAt(0)));
+    return { text, sha: j.sha, path: j.path, name: j.name };
+  }
+
+  /** Save a UTF-8 text file back to the default branch. */
+  async writeFile(path, text, sha, message) {
+    const bytes = new TextEncoder().encode(String(text));
+    let bin = '';
+    for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+    const content = btoa(bin);
+    return this.req(this.r(`/contents/${encPath(path)}`), {
+      method: 'PUT',
+      body: { message: message || `update ${path}`, content, sha },
+    });
+  }
 }
 
 export const encPath = (p) => p.split('/').map(encodeURIComponent).join('/');
