@@ -1,0 +1,101 @@
+// Minimal GitHub REST client for the browser (token kept only in this device's localStorage).
+const API = 'https://api.github.com';
+
+export class GitHub {
+  constructor(token, repo) {
+    this.token = token;
+    this.repo = repo;
+    this.blobCache = new Map();
+  }
+
+  async req(path, { method = 'GET', body, accept, raw = false } = {}) {
+    const res = await fetch(API + path, {
+      method,
+      headers: {
+        Authorization: `Bearer ${this.token}`,
+        Accept: accept || 'application/vnd.github+json',
+        'X-GitHub-Api-Version': '2022-11-28',
+        ...(body ? { 'Content-Type': 'application/json' } : {}),
+      },
+      body: body ? JSON.stringify(body) : undefined,
+      cache: 'no-store',
+    });
+    if (!res.ok) {
+      let msg = `${res.status}`;
+      try { const j = await res.json(); msg += ` ${j.message || ''}`; } catch { /* ignore */ }
+      const err = new Error(`GitHub: ${msg}`);
+      err.status = res.status;
+      throw err;
+    }
+    if (raw) return res.blob();
+    if (res.status === 204) return null;
+    return res.json();
+  }
+
+  r(path) { return `/repos/${this.repo}${path}`; }
+
+  me() { return this.req('/user'); }
+  repoInfo() { return this.req(this.r('')); }
+
+  async config() {
+    const blob = await this.req(this.r('/contents/studio.config.json'), { accept: 'application/vnd.github.raw', raw: true });
+    return JSON.parse(await blob.text());
+  }
+
+  issues() { return this.req(this.r('/issues?state=all&per_page=60&sort=created&direction=desc')); }
+  issue(n) { return this.req(this.r(`/issues/${n}`)); }
+  comments(n) { return this.req(this.r(`/issues/${n}/comments?per_page=100`)); }
+  createIssue(title, body, labels) { return this.req(this.r('/issues'), { method: 'POST', body: { title, body, labels } }); }
+  comment(n, body) { return this.req(this.r(`/issues/${n}/comments`), { method: 'POST', body: { body } }); }
+
+  /** Private file → object URL (cached). */
+  async fileUrl(path, ref) {
+    const key = `${ref}:${path}`;
+    if (this.blobCache.has(key)) return this.blobCache.get(key);
+    const p = (async () => {
+      const blob = await this.req(this.r(`/contents/${encPath(path)}?ref=${encodeURIComponent(ref)}`), { accept: 'application/vnd.github.raw', raw: true });
+      return URL.createObjectURL(blob);
+    })();
+    this.blobCache.set(key, p);
+    p.catch(() => this.blobCache.delete(key));
+    return p;
+  }
+
+  async ensureBranch(branch) {
+    try {
+      await this.req(this.r(`/git/ref/heads/${branch}`));
+      return;
+    } catch (e) {
+      if (e.status !== 404) throw e;
+    }
+    const blob = await this.req(this.r('/git/blobs'), { method: 'POST', body: { content: 'Фото, загруженные из приложения студии.\n', encoding: 'utf-8' } });
+    const tree = await this.req(this.r('/git/trees'), { method: 'POST', body: { tree: [{ path: 'README.md', mode: '100644', type: 'blob', sha: blob.sha }] } });
+    const commit = await this.req(this.r('/git/commits'), { method: 'POST', body: { message: `${branch} branch`, tree: tree.sha, parents: [] } });
+    await this.req(this.r('/git/refs'), { method: 'POST', body: { ref: `refs/heads/${branch}`, sha: commit.sha } });
+  }
+
+  /** Upload a File to <branch>/<path>; returns the github.com blob URL the runner understands. */
+  async upload(file, branch, path) {
+    const content = await fileToBase64(file);
+    await this.req(this.r(`/contents/${encPath(path)}`), { method: 'PUT', body: { message: `upload ${path}`, content, branch } });
+    return `https://github.com/${this.repo}/blob/${branch}/${encPath(path)}?raw=true`;
+  }
+}
+
+export const encPath = (p) => p.split('/').map(encodeURIComponent).join('/');
+
+function fileToBase64(file) {
+  return new Promise((resolve, reject) => {
+    const fr = new FileReader();
+    fr.onload = () => resolve(String(fr.result).split(',')[1]);
+    fr.onerror = () => reject(fr.error);
+    fr.readAsDataURL(file);
+  });
+}
+
+/** Parse "https://github.com/<repo>/blob/<branch>/<path>?raw=true" of THIS repo → {branch, path}. */
+export function repoFileRef(url, repo) {
+  const m = String(url).match(/^https:\/\/github\.com\/([^/]+\/[^/]+)\/blob\/([^/]+)\/([^?#]+)/);
+  if (!m || m[1].toLowerCase() !== repo.toLowerCase()) return null;
+  return { branch: decodeURIComponent(m[2]), path: m[3].split('/').map(decodeURIComponent).join('/') };
+}

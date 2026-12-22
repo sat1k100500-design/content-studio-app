@@ -1,0 +1,131 @@
+// Demo mode (?demo): the same app on made-up data, no GitHub needed. Nothing here is real client data.
+const enc = (o) => btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify(o))));
+const DEMO_BOT = '<!-- content-studio:bot -->';
+const bot = (data, text = '') => `${DEMO_BOT}\n<!-- content-studio:data:${enc(data)} -->\n${text}`;
+const minsAgo = (m) => new Date(Date.now() - m * 60000).toISOString();
+
+const FIELD_LABELS = { date: 'Дата публикации', topic: 'Тема (коротко)', format: 'Формат', text: 'Текст', spanish: 'Испанский текст', photosMode: 'Фото', photos: 'Файлы фото', notes: 'Пожелания' };
+const PHOTO_MODES = { prompts: 'Напиши промпты — я сгенерирую и пришлю', attached: 'Фото прикреплены ниже', generate: 'Сгенерируй сам (Canva AI)', none: 'Без новых фото' };
+const F = (id, key, type, extra = {}) => ({ id, key, type, label: FIELD_LABELS[key], ...extra });
+const baseFields = [F('date', 'date', 'input', { required: true }), F('topic', 'topic', 'input', { placeholder: 'генеральная уборка' })];
+const tail = [F('photos_mode', 'photosMode', 'dropdown', { options: Object.values(PHOTO_MODES), default: 0 }), F('photos', 'photos', 'textarea'), F('notes', 'notes', 'textarea', { placeholder: 'на 1 — моё фото' })];
+
+export const GENERIC_CONFIG = {
+  version: 1,
+  fieldLabels: FIELD_LABELS,
+  photoModes: PHOTO_MODES,
+  uploadsBranch: 'uploads',
+  previewsBranch: 'previews',
+  statuses: {
+    queued: { label: '⏳ в очереди' }, working: { label: '⚙️ в работе' }, photos: { label: '📸 жду фото' }, question: { label: '❓ вопрос' },
+    review: { label: '👀 на проверке' }, done: { label: '✅ готово' }, error: { label: '⚠️ ошибка' },
+  },
+  types: [
+    { key: 'stories', label: 'Сторис · бренд', shortName: 'Сторис\nбренд', formDescription: 'Серия сторис 9:16, два языка на слайде.', titlePrefix: 'Сторис · ', fields: [...baseFields, F('text', 'text', 'textarea', { required: true }), ...tail] },
+    { key: 'post', label: 'Пост · бренд', shortName: 'Пост\nбренд', formDescription: 'Пост или карусель 4:5.', titlePrefix: 'Пост · ', fields: [...baseFields, F('format', 'format', 'dropdown', { options: ['Карусель (несколько слайдов)', 'Один слайд'] }), F('text', 'text', 'textarea', { required: true }), ...tail] },
+    { key: 'clinic', label: 'Испанский центр', shortName: 'Испанский\nцентр', formDescription: 'Карусель или сторис: UA сверху, ES снизу.', titlePrefix: 'Испанский центр · ', fields: [...baseFields, F('format', 'format', 'dropdown', { options: ['Пост-карусель 4:5', 'Сторис 9:16'] }), F('text', 'text', 'textarea', { required: true }), F('spanish', 'spanish', 'dropdown', { options: ['Есть в тексте', 'Переведи сам'] }), ...tail] },
+  ],
+};
+
+function slideSvg(i, story) {
+  const w = story ? 360 : 400; const hgt = story ? 640 : 500;
+  const navy = i % 2 === 0;
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${hgt}"><rect width="${w}" height="${hgt}" fill="${navy ? '#203074' : '#ffffff'}"/>
+  <rect x="0" y="${hgt * 0.34}" width="${w}" height="${hgt * 0.36}" fill="url(#g)"/><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffb36a"/><stop offset=".5" stop-color="#f6839f"/><stop offset="1" stop-color="#5b6bff"/></linearGradient></defs>
+  <rect x="28" y="${hgt * 0.12}" width="${w * 0.62}" height="18" rx="4" fill="${navy ? '#fff' : '#203074'}"/><rect x="28" y="${hgt * 0.12 + 30}" width="${w * 0.45}" height="18" rx="4" fill="${navy ? '#fff' : '#203074'}"/>
+  <rect x="28" y="${hgt * 0.76}" width="${w * 0.7}" height="10" rx="3" fill="${navy ? '#c9cfee' : '#8f96bd'}"/><rect x="28" y="${hgt * 0.76 + 20}" width="${w * 0.5}" height="10" rx="3" fill="${navy ? '#c9cfee' : '#8f96bd'}"/>
+  <circle cx="${w - 46}" cy="${hgt * 0.13}" r="20" fill="#d9c18a"/></svg>`;
+  return svg;
+}
+function gridDataUrl(n, story) {
+  const w = story ? 360 : 400; const hgt = story ? 640 : 500;
+  const cols = Math.min(5, n); const rows = Math.ceil(n / cols);
+  const tiles = Array.from({ length: n }, (_, i) => `<g transform="translate(${(i % cols) * w},${Math.floor(i / cols) * hgt})">${slideSvg(i, story).replace(/<\/?svg[^>]*>/g, '')}</g>`).join('');
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${cols * w} ${rows * hgt}">${tiles}</svg>`;
+  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+}
+const photoDataUrl = (a, b) => `data:image/svg+xml;charset=utf-8,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 160"><defs><linearGradient id="p" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${a}"/><stop offset="1" stop-color="${b}"/></linearGradient></defs><rect width="160" height="160" fill="url(#p)"/><circle cx="110" cy="52" r="18" fill="#fff" opacity=".7"/><path d="M0 130 L50 80 L90 115 L120 90 L160 125 V160 H0z" fill="#fff" opacity=".55"/></svg>`)}`;
+
+export class DemoGitHub {
+  constructor() {
+    this.repo = null; // no real repo in demo
+    this.cfg = (typeof window !== 'undefined' && window.DEMO_CONFIG) || GENERIC_CONFIG;
+    const [T1, T2, T3] = this.cfg.types;
+    const S = this.cfg.statuses;
+    const body = (t, date, topic, text, mode = 0) => {
+      const v = { date, topic, format: t.fields.find((f) => f.key === 'format')?.options[0], text, spanish: 'Есть в тексте', photosMode: Object.values(this.cfg.photoModes)[mode], photos: '', notes: '' };
+      return t.fields.map((f) => `### ${this.cfg.fieldLabels[f.key]}\n\n${v[f.key] || '_No response_'}`).join('\n\n');
+    };
+    const L = (t, s) => [{ name: t.label }, ...(s ? [{ name: S[s].label }] : [])];
+    this._issues = [
+      { number: 14, title: `${T1.titlePrefix}24.12 · чистые окна`, state: 'open', labels: L(T1, 'working'), body: body(T1, '24.12', 'чистые окна', 'Сторіс 1\nЧисті вікна — це світло у вашому домі.\n\nCzyste okna to światło w Twoim domu.'), created_at: minsAgo(18), updated_at: minsAgo(1) },
+      { number: 13, title: `${T2.titlePrefix}23.12 · чек-лист перед праздниками`, state: 'open', labels: L(T2, 'review'), body: body(T2, '23.12', 'чек-лист перед праздниками', 'Обкладинка: Чек-лист прибирання перед святами\n\nOkładka: Lista sprzątania przed świętami', 1), created_at: minsAgo(160), updated_at: minsAgo(9) },
+      { number: 12, title: `${T3.titlePrefix}26.12 · уход зимой`, state: 'open', labels: L(T3, 'photos'), body: body(T3, '26.12', 'уход зимой', 'Слайд 1\nЯк доглядати за шкірою взимку\n\nCómo cuidar la piel en invierno'), created_at: minsAgo(300), updated_at: minsAgo(40) },
+      { number: 11, title: `${T1.titlePrefix}22.12 · отзывы`, state: 'closed', state_reason: 'completed', labels: L(T1, 'done'), body: body(T1, '22.12', 'отзывы', 'Сторіс 1…'), created_at: minsAgo(2000), updated_at: minsAgo(1500) },
+      { number: 10, title: `${T2.titlePrefix}21.12 · CHCĘ vs MOGĘ`, state: 'closed', state_reason: 'completed', labels: L(T2, 'done'), body: body(T2, '21.12', 'CHCĘ vs MOGĘ', 'Пост-карусель…'), created_at: minsAgo(3000), updated_at: minsAgo(2500) },
+    ];
+    const plan = (slides, prompts) => bot({ kind: 'plan', slides, comment: 'Польский текст для слайда 4 **перевёл сам** — проверь, пожалуйста.', references: [
+      { slide: 1, title: 'Архив сторис (ранние)', page: 8, why: 'текст на сплошной плашке, фото снизу' },
+      { slide: 2, title: 'Архив сторис (ранние)', page: 13, why: 'список из 4 пунктов' },
+      { slide: 3, title: 'Серия 26.11', page: 2, why: 'цены на светлой плашке' },
+    ], photo_prompts: prompts }, '📋 План готов');
+    const prompts = [
+      { slide: 1, aspect: '16:9', what: 'косметолог наносит крем, зимний свет из окна', prompt: 'Soft natural winter daylight, a cosmetologist in a white uniform gently applies moisturizing cream to a client\'s cheek, clean minimal clinic interior, warm neutral tones, shallow depth of field, editorial beauty photography, no text' },
+      { slide: 3, aspect: '4:3', what: 'баночки крема на светлой полке', prompt: 'Minimal flat lay of skincare jars on a light travertine shelf, soft winter morning light, calm premium aesthetic, clean background, no logos, no text' },
+    ];
+    this._comments = {
+      14: [
+        { id: 1, body: bot({ kind: 'progress', stage: 'build', since: minsAgo(4), text: 'Взял в работу. **Нашёл 5 референсов**, план готов, собираю в Canva.' }), created_at: minsAgo(17), updated_at: minsAgo(1) },
+        { id: 2, body: plan(5, []), created_at: minsAgo(8), updated_at: minsAgo(8) },
+      ],
+      13: [
+        { id: 3, body: plan(6, []), created_at: minsAgo(120), updated_at: minsAgo(120) },
+        { id: 4, body: bot({ kind: 'delivery', round: 1, design: { id: 'DEMO', title: `${T2.titlePrefix}23.12 · чек-лист`, edit_url: 'https://www.canva.com/' }, grid: { branch: 'previews', path: gridDataUrl(6, false) }, slides: Array.from({ length: 6 }, (_, i) => ({ branch: 'previews', path: `data:image/svg+xml;charset=utf-8,${encodeURIComponent(slideSvg(i, false))}` })), comment: 'Каждый слайд — свой макет из архива. UA на светлом, PL на синем. **Обложку** взял из ранней серии.', minor: ['слайд 5: можно чуть больше воздуха под списком'] }, '👀 Готово'), created_at: minsAgo(9), updated_at: minsAgo(9) },
+      ],
+      12: [
+        { id: 5, body: plan(4, prompts), created_at: minsAgo(40), updated_at: minsAgo(40) },
+      ],
+      11: [
+        { id: 6, body: bot({ kind: 'delivery', round: 2, design: { id: 'DEMO', title: 'Сторис 22.12', edit_url: 'https://www.canva.com/' }, grid: { branch: 'previews', path: gridDataUrl(5, true) }, comment: 'Поменял фото на 3 по твоей просьбе.' }), created_at: minsAgo(1600), updated_at: minsAgo(1600) },
+        { id: 7, body: 'ок', created_at: minsAgo(1550), updated_at: minsAgo(1550) },
+        { id: 8, body: bot({ kind: 'done' }), created_at: minsAgo(1500), updated_at: minsAgo(1500) },
+      ],
+      10: [],
+    };
+    this.next = 100;
+    this.photo = [photoDataUrl('#ffc58a', '#f58aa5'), photoDataUrl('#8fa0ff', '#ffb38a')];
+  }
+  async config() { return this.cfg; }
+  async issues() { return JSON.parse(JSON.stringify(this._issues)); }
+  async issue(n) { return JSON.parse(JSON.stringify(this._issues.find((i) => i.number === n))); }
+  async comments(n) { return JSON.parse(JSON.stringify(this._comments[n] || [])); }
+  async repoInfo() { return {}; }
+  async createIssue(title, body, labels) {
+    const i = { number: this.next++, title, body, state: 'open', labels: [...labels.map((name) => ({ name })), { name: this.cfg.statuses.queued.label }], created_at: new Date().toISOString(), updated_at: new Date().toISOString() };
+    this._issues.unshift(i); this._comments[i.number] = [];
+    setTimeout(() => this.#advance(i.number), 2500);
+    return JSON.parse(JSON.stringify(i));
+  }
+  #advance(n) {
+    const i = this._issues.find((x) => x.number === n); if (!i) return;
+    const t = i.labels[0];
+    i.labels = [t, { name: this.cfg.statuses.working.label }]; i.updated_at = new Date().toISOString();
+    this._comments[n].push({ id: this.next++, body: bot({ kind: 'progress', stage: 'scout', since: new Date().toISOString(), text: 'Взял в работу. Ищу референсы в Canva.' }), created_at: i.updated_at, updated_at: i.updated_at });
+  }
+  async comment(n, body) {
+    const c = { id: this.next++, body, created_at: new Date().toISOString(), updated_at: new Date().toISOString() };
+    (this._comments[n] = this._comments[n] || []).push(c);
+    const i = this._issues.find((x) => x.number === n);
+    if (i) {
+      const t = i.labels[0];
+      const ok = /^\s*(ок|ok)\s*$/i.test(body);
+      i.labels = [t, { name: ok ? this.cfg.statuses.done.label : this.cfg.statuses.working.label }];
+      if (ok) { i.state = 'closed'; i.state_reason = 'completed'; }
+      i.updated_at = new Date().toISOString();
+    }
+    return JSON.parse(JSON.stringify(c));
+  }
+  async ensureBranch() {}
+  async upload(file, branch, path) { return URL.createObjectURL(file) + `#${path}`; }
+  async fileUrl(path) { return path; }
+}
