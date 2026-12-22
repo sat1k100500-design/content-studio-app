@@ -65,6 +65,8 @@ const ago = (iso) => {
 const plural = (k, a, b, c) => { const m10 = k % 10, m100 = k % 100; return m10 === 1 && m100 !== 11 ? a : m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14) ? b : c; };
 
 // ---------- data helpers ----------
+const FOLDERS = 4; // folder colours .t1–.t4 in style.css
+const folderClass = (t) => `t${(S.cfg.types.indexOf(t) % FOLDERS) + 1}`;
 const typeOf = (issue) => S.cfg.types.find((t) => issue.labels.some((l) => (l.name || l) === t.label));
 const statusOf = (issue) => {
   if (issue.state === 'closed') {
@@ -229,13 +231,13 @@ function renderHome() {
 
   const live = liveCard(working[0], working.length);
 
-  const sections = S.cfg.types.map((t, i) => {
+  const sections = S.cfg.types.map((t) => {
     const its = all.filter((x) => typeOf(x) === t);
     const c = (k) => its.filter((x) => statusOf(x) === k).length;
     const fresh = its.some((x) => x.state === 'open' && ATTN.includes(statusOf(x)));
     return h('div', { class: 'card pad-lg tap', onclick: () => go(`#/s/${t.key}`) },
       h('div', { class: 'kebab' }, h('i'), h('i'), h('i')),
-      h('div', { class: `folder t${(i % 3) + 1}` }),
+      h('div', { class: `folder ${folderClass(t)}` }),
       h('div', { class: 'eyebrow', style: 'margin-top:22px' }, fresh ? 'ЖДЁТ ТЕБЯ' : 'РАЗДЕЛ'),
       h('div', { class: 'big', style: 'font-size:clamp(21px,5.4vw,34px);white-space:pre-line' }, t.shortName || t.label),
       h('div', { class: 'counts' },
@@ -243,7 +245,8 @@ function renderHome() {
         h('span', { title: 'на проверке' }, icon('eye'), String(c('review') + c('photos') + c('question'))),
         h('span', { title: 'готово' }, icon('check'), String(c('done')))));
   });
-  const plusTile = h('div', { class: 'card square tap', onclick: () => go('#/new'), 'aria-label': 'Новая задача' }, h('div', { class: 'plus' }));
+  // the plus tile only fills the hole an odd number of sections leaves in the grid
+  const plusTile = S.cfg.types.length % 2 ? h('div', { class: 'card square tap', onclick: () => go('#/new'), 'aria-label': 'Новая задача' }, h('div', { class: 'plus' })) : null;
 
   const attn = attention.slice(0, 4).map((i) => {
     const st = statusOf(i);
@@ -293,10 +296,9 @@ function liveCard(issue, count) {
 
 function taskRow(i) {
   const t = typeOf(i);
-  const idx = S.cfg.types.indexOf(t);
   return h('div', { class: 'card tap', onclick: () => go(`#/t/${i.number}`) },
     h('div', { class: 'row' },
-      h('div', { class: `folder small t${(idx % 3) + 1}` }),
+      h('div', { class: `folder small ${folderClass(t)}` }),
       h('div', { class: 'grow' },
         h('div', { class: 'task-title' }, i.title),
         h('div', { class: 'row', style: 'gap:10px;margin-top:6px;flex-wrap:wrap' }, chip(statusOf(i)), h('span', { class: 'small muted' }, `#${i.number} · ${ago(i.updated_at)}`)))));
@@ -306,14 +308,13 @@ function taskRow(i) {
 function renderSection(key) {
   const t = S.cfg.types.find((x) => x.key === key);
   if (!t) return go('#/');
-  const idx = S.cfg.types.indexOf(t);
   const its = studioIssues().filter((i) => typeOf(i) === t);
   mount(
     topbar(t.label, { back: '#/' }),
     h('div', { class: 'stack' },
       h('div', { class: 'card pad-lg' },
         h('div', { class: 'row', style: 'align-items:flex-end;gap:18px;flex-wrap:wrap' },
-          h('div', { class: `folder t${(idx % 3) + 1}` }),
+          h('div', { class: `folder ${folderClass(t)}` }),
           h('div', { class: 'grow', style: 'min-width:180px' },
             h('div', { class: 'eyebrow' }, 'РАЗДЕЛ'),
             h('div', { class: 'big' }, t.label))),
@@ -325,11 +326,11 @@ function renderSection(key) {
 // ---------- new task ----------
 function renderNew(typeKey) {
   const t = S.cfg.types.find((x) => x.key === typeKey) || null;
-  const d = S.drafts[typeKey || '_'] || (S.drafts[typeKey || '_'] = { date: defaultDate(), topic: '', text: '', notes: '', format: null, spanish: null, photosMode: S.cfg.photoModes.prompts, photos: [] });
+  const d = S.drafts[typeKey || '_'] || (S.drafts[typeKey || '_'] = { date: defaultDate(), topic: '', text: '', notes: '', format: null, spanish: null, photosMode: null, photos: [] });
 
-  const typeSeg = h('div', { class: 'seg' }, S.cfg.types.map((x) => h('button', {
+  const typeSeg = h('div', { class: `seg ${S.cfg.types.length % 2 ? '' : 'two'}` }, S.cfg.types.map((x) => h('button', {
     class: `opt ${t === x ? 'on' : ''}`,
-    onclick: () => { S.drafts[x.key] = { ...d, format: null, spanish: null }; history.replaceState(null, '', `#/new/${x.key}`); renderNew(x.key); },
+    onclick: () => { S.drafts[x.key] = { ...d, format: null, spanish: null, photosMode: d.photosPicked ? d.photosMode : null }; history.replaceState(null, '', `#/new/${x.key}`); renderNew(x.key); },
   }, x.label)));
 
   if (!t) {
@@ -361,9 +362,11 @@ function renderNew(typeKey) {
   notes.value = d.notes;
 
   const modes = S.cfg.photoModes;
+  const photosField = field('photos_mode');
+  if (!d.photosMode) d.photosMode = photosField?.options?.[photosField.default || 0] || modes.prompts;
   const modeHint = { prompts: 'пришлю из Nano Banana', attached: 'добавлю ниже', generate: 'через Gemini', none: 'возьми из референса' };
   const modeSeg = h('div', { class: 'seg two' }, Object.entries(modes).map(([k, label]) => h('button', {
-    class: `opt ${d.photosMode === label ? 'on' : ''}`, onclick: () => { d.photosMode = label; renderNew(typeKey); },
+    class: `opt ${d.photosMode === label ? 'on' : ''}`, onclick: () => { d.photosMode = label; d.photosPicked = true; renderNew(typeKey); },
   }, label.split(' — ')[0].replace(/\s*\(.*\)/, ''), h('small', null, modeHint[k]))));
 
   const photosBox = photoPicker(d.photos, () => renderNew(typeKey));
@@ -382,7 +385,7 @@ function renderNew(typeKey) {
         h('p', { class: 'lead', style: 'margin:6px 0 14px' }, 'Вставь как есть — агент ', h('b', null, 'ничего не сокращает'), ' и не переписывает.'),
         text),
       dropdown('spanish', 'spanish'),
-      h('div', { class: 'field' }, h('label', null, 'Фото'), modeSeg),
+      h('div', { class: 'field' }, h('label', null, 'Фото'), modeSeg, photosField?.description ? h('p', { class: 'small muted', style: 'margin:4px 4px 0' }, photosField.description) : null),
       h('div', { class: 'card' }, h('div', { class: 'eyebrow mb' }, 'ФАЙЛЫ ФОТО', h('span', { class: 'muted', style: 'text-transform:none;letter-spacing:0;font-weight:500' }, ' — можно позже')), photosBox),
       h('div', { class: 'card' }, h('div', { class: 'field' }, h('label', null, 'Пожелания'), notes))),
     h('div', { class: 'dock' }, submit));
@@ -456,7 +459,7 @@ function renderTask(n) {
 
   const header = h('div', { class: 'card pad-lg' },
     h('div', { class: 'row', style: 'gap:16px' },
-      h('div', { class: `folder small t${(S.cfg.types.indexOf(t) % 3) + 1}` }),
+      h('div', { class: `folder small ${folderClass(t)}` }),
       h('div', { class: 'grow' }, h('div', { class: 'row', style: 'gap:8px;flex-wrap:wrap' }, h('div', { class: 'eyebrow' }, t.label), chip(st)), h('div', { class: 'task-title', style: 'font-size:24px;margin-top:6px' }, issue.title))),
     st === 'working' || st === 'queued'
       ? h('div', null,

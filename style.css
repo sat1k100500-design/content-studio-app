@@ -144,6 +144,8 @@ a { color: inherit; }
 .folder.t2::after { background: linear-gradient(170deg, #ffd27f 0%, #ffa77a 45%, #f37fa2 100%); }
 .folder.t3::before { background: linear-gradient(180deg, #ff9a8a, #ff7d86); }
 .folder.t3::after { background: linear-gradient(168deg, #ff9b7a 0%, #ff6f8f 45%, #8a6dff 100%); }
+.folder.t4::before { background: linear-gradient(180deg, #ff9fce, #ff7fbb); }
+.folder.t4::after { background: linear-gradient(168deg, #ff8cc6 0%, #f0609f 45%, #63d6f2 100%); }
 
 .kebab { position: absolute; right: 22px; top: 22px; display: grid; gap: 5px; opacity: 0.9; }
 .kebab i { width: 6px; height: 6px; border-radius: 50%; background: var(--ink); display: block; }
@@ -379,5 +381,6 @@ details.more summary { cursor: pointer; color: var(--ink-2); font-weight: 600; }
   .stepper .unit { font-size: 24px; }
   .head-btn { padding: 14px 18px; font-size: 17px; min-height: 50px; }
   .folder { width: 96px; height: 72px; }
+  .counts { gap: 10px; font-size: 16px; }
   .chip { padding: 5px 10px; font-size: 12px; }
 }
