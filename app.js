@@ -482,12 +482,29 @@ function renderTask(n) {
 function photosOf(md) {
   const urls = imageUrls(md);
   if (!urls.length) return null;
-  return h('div', { class: 'photos mt' }, urls.map((u, i) => remoteImg(u, i + 1)));
+  const gallery = urls.map((u, i) => ({
+    label: `Фото ${i + 1}`,
+    load: () => resolveUrl(u),
+  }));
+  return h('div', { class: 'photos mt' }, urls.map((u, i) => remoteImg(u, i + 1, gallery, i)));
 }
-function remoteImg(u, num) {
+function resolveUrl(u) {
+  const ref = S.gh.repo ? repoFileRef(u, S.gh.repo) : null;
+  if (ref) return S.gh.fileUrl(ref.path, ref.branch);
+  if (S.demo) return Promise.resolve(u);
+  return Promise.reject(new Error('нет доступа'));
+}
+function resolveFile(f) {
+  return S.demo ? Promise.resolve(f.path) : S.gh.fileUrl(f.path, f.branch);
+}
+function remoteImg(u, num, gallery, idx) {
   const box = h('div', { class: 'photo' }, num ? h('span', { class: 'n' }, String(num)) : null);
   const ref = S.gh.repo ? repoFileRef(u, S.gh.repo) : null;
-  const put = (src) => box.prepend(h('img', { src, alt: '', loading: 'lazy' }));
+  const put = (src) => {
+    box.classList.add('zoomable');
+    box.prepend(h('img', { src, alt: '', loading: 'lazy' }));
+    if (gallery) box.addEventListener('click', () => openLightbox(gallery, idx));
+  };
   if (ref) S.gh.fileUrl(ref.path, ref.branch).then(put).catch(() => box.append(h('span', { class: 'small muted', style: 'padding:8px' }, 'нет доступа')));
   else if (S.demo) put(u);
   else box.append(h('a', { href: u, target: '_blank', rel: 'noopener', class: 'small', style: 'padding:10px;display:block' }, 'фото в GitHub'));
@@ -528,17 +545,26 @@ function botCard(c, issue) {
     case 'question':
       return h('div', { class: 'card pad-lg' }, h('div', { class: 'eyebrow' }, sun(), 'ВОПРОС'), h('p', { class: 'lead' }, h('b', null, d.question)), d.comment ? h('p', { class: 'lead small pre' }, rich(d.comment)) : null, when);
     case 'delivery': {
-      const grid = d.grid ? h('div', { class: 'preview mt' }) : null;
+      const gallery = [];
+      if (d.grid) gallery.push({ label: 'Все', load: () => resolveFile(d.grid) });
+      const slideOffset = gallery.length;
+      if (d.slides && d.slides.length) {
+        d.slides.forEach((s, i) => gallery.push({ label: `Слайд ${i + 1}`, load: () => resolveFile(s) }));
+      }
+      const grid = d.grid ? h('div', { class: 'preview mt', onclick: () => openLightbox(gallery, 0) }) : null;
       if (grid) {
-        if (S.demo) grid.append(h('img', { src: d.grid.path, alt: 'превью' }));
-        else S.gh.fileUrl(d.grid.path, d.grid.branch).then((src) => grid.append(h('img', { src, alt: 'превью слайдов' }))).catch(() => grid.append(h('div', { class: 'empty' }, 'Превью не загрузилось')));
+        const mountGrid = (src) => {
+          grid.append(h('img', { src, alt: 'превью слайдов' }), h('span', { class: 'preview-zoom-hint' }, '🔍 Увеличить'));
+        };
+        if (S.demo) mountGrid(d.grid.path);
+        else S.gh.fileUrl(d.grid.path, d.grid.branch).then(mountGrid).catch(() => grid.append(h('div', { class: 'empty' }, 'Превью не загрузилось')));
       }
       return h('div', { class: 'card pad-lg' },
         h('div', { class: 'eyebrow' }, sun(), `ВЕРСИЯ ${d.round || 1}`),
         h('div', { class: 'big' }, 'Готово, проверь'),
         d.design && d.design.title ? h('p', { class: 'lead' }, '«', h('b', null, d.design.title), '»') : null,
         grid,
-        d.slides && d.slides.length ? h('div', { class: 'row mt', style: 'gap:8px;flex-wrap:wrap' }, d.slides.map((s, i) => h('button', { class: 'chip', style: 'border:0;cursor:pointer', onclick: () => openSlide(s) }, `слайд ${i + 1}`))) : null,
+        d.slides && d.slides.length ? h('div', { class: 'row mt', style: 'gap:8px;flex-wrap:wrap' }, d.slides.map((s, i) => h('button', { class: 'chip', style: 'border:0;cursor:pointer', onclick: () => openLightbox(gallery, slideOffset + i) }, `слайд ${i + 1}`))) : null,
         d.comment ? h('p', { class: 'lead pre' }, rich(d.comment)) : null,
         d.blockers && d.blockers.length ? h('div', { class: 'mt' }, h('div', { class: 'label' }, '⚠️ Ревьюер ещё видит'), h('ul', { class: 'issue-list' }, d.blockers.map((x) => h('li', null, x)))) : null,
         d.minor && d.minor.length ? h('details', { class: 'more mt' }, h('summary', null, `Мелкие замечания (${d.minor.length})`), h('ul', { class: 'issue-list' }, d.minor.map((x) => h('li', null, x)))) : null,
@@ -557,11 +583,283 @@ function botCard(c, issue) {
   }
 }
 
-async function openSlide(s) {
-  try {
-    const src = S.demo ? s.path : await S.gh.fileUrl(s.path, s.branch);
-    window.open(src, '_blank', 'noopener');
-  } catch (e) { toast(e.message); }
+// ---------- fullscreen zoomable lightbox ----------
+function openLightbox(items, startIdx = 0) {
+  if (!items || !items.length) return;
+  document.querySelectorAll('.lb').forEach((el) => el.remove());
+
+  let idx = Math.max(0, Math.min(items.length - 1, startIdx));
+  let scale = 1, tx = 0, ty = 0;
+  let loadSeq = 0;
+  const MIN_S = 1, MAX_S = 5;
+  const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+
+  const titleEl = h('div', { class: 'lb-title' });
+  const pctBtn = h('button', { class: 'lb-btn', 'aria-label': 'Сбросить масштаб', onclick: () => setZoom(1, true) }, '100%');
+  const zoomOutBtn = h('button', { class: 'lb-btn', 'aria-label': 'Уменьшить', onclick: () => setZoom(scale / 1.5, true) }, '−');
+  const zoomInBtn = h('button', { class: 'lb-btn', 'aria-label': 'Увеличить', onclick: () => setZoom(scale * 1.5, true) }, '+');
+  const closeBtn = h('button', { class: 'lb-btn close', 'aria-label': 'Закрыть', onclick: close }, '×');
+
+  const img = h('img', { class: 'lb-img', alt: '' });
+  const spin = h('div', { class: 'spinner', style: 'position:absolute' });
+  const prevBtn = items.length > 1 ? h('button', { class: 'lb-nav prev', 'aria-label': 'Назад', onclick: () => show(idx - 1) }, '‹') : null;
+  const nextBtn = items.length > 1 ? h('button', { class: 'lb-nav next', 'aria-label': 'Вперёд', onclick: () => show(idx + 1) }, '›') : null;
+  const stage = h('div', { class: 'lb-stage' }, spin, img, prevBtn, nextBtn);
+
+  const pills = items.length > 1
+    ? items.map((it, i) => h('button', { class: 'lb-pill', onclick: () => show(i) }, it.label))
+    : [];
+  const hint = h('div', { class: 'lb-hint' }, 'Щипок или двойной тап — зум');
+  const bot = h('div', { class: 'lb-bot' }, pills.length ? h('div', { class: 'lb-pills' }, pills) : null, hint);
+
+  const overlay = h('div', { class: 'lb', role: 'dialog', 'aria-modal': 'true' },
+    h('div', { class: 'lb-top' }, titleEl, h('div', { class: 'lb-controls' }, zoomOutBtn, pctBtn, zoomInBtn, closeBtn)),
+    stage,
+    bot);
+
+  function clampPan(s, x, y) {
+    if (s <= 1.001) return [0, 0];
+    const sr = stage.getBoundingClientRect();
+    const bw = img.offsetWidth || sr.width;
+    const bh = img.offsetHeight || sr.height;
+    const maxX = Math.max(0, (bw * s - sr.width) / 2);
+    const maxY = Math.max(0, (bh * s - sr.height) / 2);
+    return [clamp(x, -maxX, maxX), clamp(y, -maxY, maxY)];
+  }
+
+  function apply(animate = false) {
+    img.classList.toggle('anim', animate);
+    img.style.transform = `translate3d(${tx}px, ${ty}px, 0) scale(${scale})`;
+    pctBtn.textContent = `${Math.round(scale * 100)}%`;
+    stage.style.cursor = scale > 1.01 ? 'grab' : 'zoom-in';
+  }
+
+  function setZoom(nextScale, animate = false, anchorX = null, anchorY = null) {
+    const prev = scale;
+    const ns = clamp(nextScale, MIN_S, MAX_S);
+    let nx = tx, ny = ty;
+    if (ns <= 1.01) {
+      nx = 0; ny = 0;
+    } else if (anchorX != null && anchorY != null) {
+      const sr = stage.getBoundingClientRect();
+      const cx = sr.left + sr.width / 2;
+      const cy = sr.top + sr.height / 2;
+      const ix = (anchorX - cx - tx) / prev;
+      const iy = (anchorY - cy - ty) / prev;
+      nx = (anchorX - cx) - ix * ns;
+      ny = (anchorY - cy) - iy * ns;
+    } else {
+      nx = tx * (ns / prev);
+      ny = ty * (ns / prev);
+    }
+    scale = ns <= 1.01 ? 1 : ns;
+    [tx, ty] = clampPan(scale, nx, ny);
+    apply(animate);
+  }
+
+  function show(nextIdx) {
+    if (nextIdx < 0 || nextIdx >= items.length) return;
+    idx = nextIdx;
+    scale = 1; tx = 0; ty = 0;
+    apply(false);
+    const it = items[idx];
+    titleEl.textContent = items.length > 1 ? `${it.label} · ${idx + 1}/${items.length}` : it.label;
+    pills.forEach((p, i) => p.classList.toggle('on', i === idx));
+    if (pills[idx]) pills[idx].scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'smooth' });
+    if (prevBtn) prevBtn.disabled = idx === 0;
+    if (nextBtn) nextBtn.disabled = idx === items.length - 1;
+
+    const seq = ++loadSeq;
+    spin.classList.remove('hidden');
+    img.style.opacity = '0.25';
+    Promise.resolve(it.load()).then((src) => {
+      if (seq !== loadSeq) return;
+      img.onload = () => {
+        if (seq !== loadSeq) return;
+        spin.classList.add('hidden');
+        img.style.opacity = '1';
+        [tx, ty] = clampPan(scale, tx, ty);
+        apply(false);
+      };
+      img.src = src;
+      if (img.complete && img.naturalWidth) img.onload();
+    }).catch((e) => {
+      if (seq !== loadSeq) return;
+      spin.classList.add('hidden');
+      toast(e.message || 'Не удалось загрузить изображение');
+    });
+  }
+
+  // ---- touch: pinch-to-zoom, pan, double-tap, swipe ----
+  let mode = null; // 'pinch' | 'pan' | 'swipe'
+  let p0 = null;
+  let lastTap = { t: 0, x: 0, y: 0 };
+  let moved = false;
+
+  const touchDist = (a, b) => Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
+  const touchMid = (a, b) => ({ x: (a.clientX + b.clientX) / 2, y: (a.clientY + b.clientY) / 2 });
+
+  stage.addEventListener('touchstart', (e) => {
+    if (e.target.closest('button')) return;
+    e.preventDefault();
+    img.classList.remove('anim');
+    moved = false;
+    if (e.touches.length === 2) {
+      mode = 'pinch';
+      const [a, b] = e.touches;
+      const m = touchMid(a, b);
+      p0 = { dist: Math.max(1, touchDist(a, b)), mx: m.x, my: m.y, s: scale, tx, ty };
+    } else if (e.touches.length === 1) {
+      const t = e.touches[0];
+      mode = scale > 1.01 ? 'pan' : 'swipe';
+      p0 = { x: t.clientX, y: t.clientY, tx, ty };
+    }
+  }, { passive: false });
+
+  stage.addEventListener('touchmove', (e) => {
+    if (!mode || !p0) return;
+    e.preventDefault();
+    if (mode === 'pinch' && e.touches.length === 2) {
+      moved = true;
+      const [a, b] = e.touches;
+      const d = touchDist(a, b);
+      const m = touchMid(a, b);
+      const ns = clamp(p0.s * (d / p0.dist), MIN_S, MAX_S);
+      const sr = stage.getBoundingClientRect();
+      const cx = sr.left + sr.width / 2;
+      const cy = sr.top + sr.height / 2;
+      const ix = (p0.mx - cx - p0.tx) / p0.s;
+      const iy = (p0.my - cy - p0.ty) / p0.s;
+      scale = ns;
+      [tx, ty] = clampPan(scale, (m.x - cx) - ix * ns, (m.y - cy) - iy * ns);
+      apply(false);
+    } else if (mode === 'pan' && e.touches.length === 1) {
+      const t = e.touches[0];
+      const dx = t.clientX - p0.x, dy = t.clientY - p0.y;
+      if (Math.abs(dx) > 4 || Math.abs(dy) > 4) moved = true;
+      [tx, ty] = clampPan(scale, p0.tx + dx, p0.ty + dy);
+      apply(false);
+    } else if (mode === 'swipe' && e.touches.length === 1) {
+      const t = e.touches[0];
+      const dx = t.clientX - p0.x, dy = t.clientY - p0.y;
+      if (Math.abs(dx) > 6 || Math.abs(dy) > 6) moved = true;
+      if (Math.abs(dx) > Math.abs(dy)) {
+        tx = dx * 0.65; ty = 0;
+      } else {
+        tx = 0; ty = Math.max(0, dy * 0.7);
+      }
+      apply(false);
+    }
+  }, { passive: false });
+
+  stage.addEventListener('touchend', (e) => {
+    if (e.touches.length === 1 && mode === 'pinch') {
+      const t = e.touches[0];
+      mode = scale > 1.01 ? 'pan' : null;
+      p0 = { x: t.clientX, y: t.clientY, tx, ty };
+      return;
+    }
+    if (e.touches.length > 0) return;
+    if (mode === 'pinch') {
+      if (scale < 1.05) setZoom(1, true);
+      else { [tx, ty] = clampPan(scale, tx, ty); apply(true); }
+    } else if (mode === 'swipe' && p0) {
+      const ch = e.changedTouches[0];
+      const dx = ch.clientX - p0.x, dy = ch.clientY - p0.y;
+      if (!moved) {
+        const now = Date.now();
+        if (now - lastTap.t < 300 && Math.hypot(ch.clientX - lastTap.x, ch.clientY - lastTap.y) < 32) {
+          lastTap = { t: 0, x: 0, y: 0 };
+          setZoom(scale > 1.05 ? 1 : 2.5, true, ch.clientX, ch.clientY);
+        } else {
+          lastTap = { t: now, x: ch.clientX, y: ch.clientY };
+        }
+      } else if (dy > 95 && dy > Math.abs(dx) * 1.4) {
+        close();
+        return;
+      } else if (Math.abs(dx) > 55 && Math.abs(dx) > Math.abs(dy) * 1.2) {
+        if (dx < 0 && idx < items.length - 1) show(idx + 1);
+        else if (dx > 0 && idx > 0) show(idx - 1);
+        else { tx = 0; ty = 0; apply(true); }
+      } else {
+        tx = 0; ty = 0; apply(true);
+      }
+    } else if (mode === 'pan' && !moved && e.changedTouches[0]) {
+      const ch = e.changedTouches[0];
+      const now = Date.now();
+      if (now - lastTap.t < 300 && Math.hypot(ch.clientX - lastTap.x, ch.clientY - lastTap.y) < 32) {
+        lastTap = { t: 0, x: 0, y: 0 };
+        setZoom(1, true);
+      } else {
+        lastTap = { t: now, x: ch.clientX, y: ch.clientY };
+      }
+    }
+    mode = null; p0 = null;
+  }, { passive: false });
+
+  stage.addEventListener('touchcancel', () => {
+    mode = null; p0 = null;
+    if (scale < 1.05) setZoom(1, true);
+    else { [tx, ty] = clampPan(scale, tx, ty); apply(true); }
+  });
+
+  // ---- desktop: wheel zoom, drag pan, double click, keyboard ----
+  stage.addEventListener('wheel', (e) => {
+    e.preventDefault();
+    const factor = e.deltaY < 0 ? 1.18 : 1 / 1.18;
+    setZoom(scale * factor, false, e.clientX, e.clientY);
+  }, { passive: false });
+
+  stage.addEventListener('dblclick', (e) => {
+    if (e.target.closest('button')) return;
+    setZoom(scale > 1.05 ? 1 : 2.5, true, e.clientX, e.clientY);
+  });
+
+  let drag = null;
+  stage.addEventListener('mousedown', (e) => {
+    if (e.button !== 0 || e.target.closest('button') || scale <= 1.01) return;
+    e.preventDefault();
+    img.classList.remove('anim');
+    drag = { x: e.clientX, y: e.clientY, tx, ty };
+    stage.style.cursor = 'grabbing';
+  });
+  const onMove = (e) => {
+    if (!drag) return;
+    [tx, ty] = clampPan(scale, drag.tx + (e.clientX - drag.x), drag.ty + (e.clientY - drag.y));
+    apply(false);
+  };
+  const onUp = () => {
+    if (!drag) return;
+    drag = null;
+    stage.style.cursor = scale > 1.01 ? 'grab' : 'zoom-in';
+  };
+  const onKey = (e) => {
+    if (e.key === 'Escape') close();
+    else if (e.key === 'ArrowLeft') show(idx - 1);
+    else if (e.key === 'ArrowRight') show(idx + 1);
+    else if (e.key === '+' || e.key === '=') setZoom(scale * 1.4, true);
+    else if (e.key === '-') setZoom(scale / 1.4, true);
+    else if (e.key === '0') setZoom(1, true);
+  };
+  const onResize = () => { [tx, ty] = clampPan(scale, tx, ty); apply(false); };
+
+  window.addEventListener('mousemove', onMove);
+  window.addEventListener('mouseup', onUp);
+  window.addEventListener('keydown', onKey);
+  window.addEventListener('resize', onResize);
+
+  function close() {
+    window.removeEventListener('mousemove', onMove);
+    window.removeEventListener('mouseup', onUp);
+    window.removeEventListener('keydown', onKey);
+    window.removeEventListener('resize', onResize);
+    document.documentElement.classList.remove('lb-open');
+    overlay.remove();
+  }
+
+  document.documentElement.classList.add('lb-open');
+  document.body.append(overlay);
+  show(idx);
 }
 async function copy(text) {
   try { await navigator.clipboard.writeText(text); toast('Скопировано'); } catch { toast('Не удалось скопировать'); }
