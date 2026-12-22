@@ -374,9 +374,9 @@ function renderNew(typeKey) {
 
   const modes = S.cfg.photoModes;
   const photosField = field('photos_mode');
-  if (!d.photosMode) d.photosMode = photosField?.options?.[photosField.default || 0] || modes.prompts;
+  if (!d.photosMode || (photosField?.options && !photosField.options.includes(d.photosMode))) d.photosMode = photosField?.options?.[photosField.default || 0] || modes.prompts;
   const modeHint = { prompts: tr('пришлю из Nano Banana'), attached: tr('добавлю ниже'), generate: tr('через Gemini'), none: tr('возьми из старых макетов') };
-  const modeSeg = h('div', { class: 'seg two' }, Object.entries(modes).map(([k, label]) => h('button', {
+  const modeSeg = h('div', { class: 'seg two' }, Object.entries(modes).filter(([, label]) => !photosField?.options || photosField.options.includes(label)).map(([k, label]) => h('button', {
     class: `opt ${d.photosMode === label ? 'on' : ''}`, onclick: () => { d.photosMode = label; d.photosPicked = true; renderNew(typeKey); },
   }, cfgText(label).split(' — ')[0].replace(/\s*\(.*\)/, ''), h('small', null, modeHint[k]))));
 
@@ -926,7 +926,7 @@ function openComposer(issue, mode) {
   const n = issue.number;
   const photos = [];
   const title = { edits: tr('Что поправить?'), photos: tr('Фото по порядку'), answer: tr('Твой ответ') }[mode];
-  const ta = h('textarea', { class: 'textarea sm', placeholder: mode === 'photos' ? tr('Можно без текста. Или: «без фото на 3», «сгенерируй сам»') : tr('Пиши обычным текстом…') });
+  const ta = h('textarea', { class: 'textarea sm', placeholder: mode === 'photos' ? (typeOf(issue)?.fields.find((f) => f.id === 'photos_mode')?.options?.includes(S.cfg.photoModes.generate) ? tr('Можно без текста. Или: «без фото на 3», «сгенерируй сам»') : tr('Можно частями. Или напиши: «другой промпт на 3»')) : tr('Пиши обычным текстом…') });
   const box = h('div');
   const redraw = () => box.replaceChildren(photoPicker(photos, redraw));
   redraw();
