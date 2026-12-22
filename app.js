@@ -874,10 +874,25 @@ function dockFor(issue, st) {
       h('button', { class: 'btn ghost', style: 'flex:none', onclick: () => confirmSend(n, 'стоп', 'Остановить задачу?') }, 'Стоп'));
   }
   const open = (mode) => openComposer(issue, mode);
-  if (st === 'review') return h('div', { class: 'dock' }, h('button', { class: 'btn soft', onclick: () => open('edits') }, 'Правки'), h('button', { class: 'btn grad', onclick: () => send(n, 'ок') }, icon('check'), 'Всё ок'));
+  const cs = S.comments.get(n) || [];
+  const last = cs.length ? cs[cs.length - 1] : null;
+  if (last && !isBot(last.body)) {
+    const txt = stripMd(last.body);
+    const isOk = st === 'review' && /^(ок|ok|окей|готово|принято|супер)[!.\s]*$/i.test(txt);
+    return h('div', { class: 'dock' },
+      h('button', { class: 'btn soft', disabled: true }, h('span', { class: 'spinner dark' }), isOk ? 'Принято · закрываю…' : 'Отправлено · жду агента…'),
+      isOk ? null : h('button', { class: 'btn ghost', style: 'flex:none', onclick: () => open(st === 'photos' ? 'photos' : st === 'question' ? 'answer' : 'edits') }, 'Дополнить'));
+  }
+  const sendOnce = (text) => async (e) => {
+    const btn = e.currentTarget;
+    btn.disabled = true;
+    btn.replaceChildren(h('span', { class: 'spinner' }), 'Отправляю…');
+    try { await send(n, text); } catch { btn.disabled = false; route(); }
+  };
+  if (st === 'review') return h('div', { class: 'dock' }, h('button', { class: 'btn soft', onclick: () => open('edits') }, 'Правки'), h('button', { class: 'btn grad', onclick: sendOnce('ок') }, icon('check'), 'Всё ок'));
   if (st === 'photos') return h('div', { class: 'dock' }, h('button', { class: 'btn grad', onclick: () => open('photos') }, 'Прислать фото'));
   if (st === 'question') return h('div', { class: 'dock' }, h('button', { class: 'btn grad', onclick: () => open('answer') }, 'Ответить'));
-  if (st === 'error') return h('div', { class: 'dock' }, h('button', { class: 'btn soft', onclick: () => confirmSend(n, 'заново', 'Начать с нуля?') }, 'Заново'), h('button', { class: 'btn grad', onclick: () => send(n, 'повтори этап') }, 'Повторить'));
+  if (st === 'error') return h('div', { class: 'dock' }, h('button', { class: 'btn soft', onclick: () => confirmSend(n, 'заново', 'Начать с нуля?') }, 'Заново'), h('button', { class: 'btn grad', onclick: sendOnce('повтори этап') }, 'Повторить'));
   return null;
 }
 
