@@ -394,6 +394,8 @@ html.lb-open, html.lb-open body { overflow: hidden; touch-action: none; }
 .scene { display: grid; gap: 8px; margin-top: 12px; padding: 12px; border-radius: var(--r-md); background: rgba(127, 127, 140, 0.12); }
 .scene .label { padding-left: 2px; }
 .tg-shot { display: block; width: 100%; min-height: 120px; border-radius: 16px; background: #15131c; }
+.original { margin-top: 12px; padding: 2px 0 2px 14px; border-left: 3px solid rgba(127, 127, 140, 0.35); font-size: 15px; color: var(--ink-2); }
+.original .label { padding-left: 0; margin-bottom: 4px; }
 .photo-note { margin-top: 12px; padding: 12px 14px; border-radius: var(--r-sm); font-size: 16px; background: rgba(83, 102, 255, 0.09); }
 .thread-meta { display: grid; gap: 6px; margin-top: 12px; }
 .thread-btns { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }

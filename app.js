@@ -493,9 +493,8 @@ function ideasCard(d, issue, when) {
           x.goal ? h('span', { class: 'chip' }, cfgText(x.goal)) : null),
         x.hook ? h('div', { class: 'thread-text pre' }, quoted(x.hook)) : null,
         x.about ? h('p', { class: 'idea-about' }, x.about) : null,
-        x.why || x.source ? h('div', { class: 'thread-meta small muted' },
-          x.why ? h('div', null, h('b', null, tr('Почему зайдёт: ')), x.why) : null,
-          x.source ? h('div', null, sourceLink(x.source)) : null) : null,
+        x.why ? h('div', { class: 'thread-meta small muted' }, h('div', null, h('b', null, tr('Почему зайдёт: ')), x.why)) : null,
+        originalBlock(x.source),
         active ? h('button', { class: 'btn soft block mt-s pick-idea', style: 'min-height:48px;font-size:16px', 'aria-label': `${tr('Написать текст')}: ${x.title}`, onclick: pick(x) }, tr('Написать текст')) : null))),
       when));
 }
@@ -604,6 +603,16 @@ async function savePicture(file) {
   toast(tr('Скрин сохранён'));
 }
 
+/** The real post our text grew from: its words, its numbers, and a link to check. */
+function originalBlock(s) {
+  if (!s) return null;
+  if (!s.text) return h('div', { class: 'mt-s' }, sourceLink(s));
+  return h('div', { class: 'original' },
+    h('div', { class: 'label' }, tr('Оригинал, который залетел')),
+    h('div', { class: 'pre' }, s.text),
+    h('div', { class: 'mt-s' }, sourceLink(s)));
+}
+
 function threadCard(p, i, issue, active, commentId) {
   const n = p.n ?? i + 1;
   const parts = partsOf(p);
@@ -628,8 +637,8 @@ function threadCard(p, i, issue, active, commentId) {
     p.visual ? h('div', { class: 'photo-note' }, h('b', null, tr('Фото или видео: ')), p.visual) : null,
     h('div', { class: 'thread-meta small muted' },
       facts.length ? h('div', null, facts.map(([k, v], j) => [j ? ' · ' : '', h('b', null, k), v])) : null,
-      p.why ? h('div', null, h('b', null, tr('Почему зайдёт: ')), p.why) : null,
-      p.source ? h('div', null, sourceLink(p.source)) : null),
+      p.why ? h('div', null, h('b', null, tr('Почему зайдёт: ')), p.why) : null),
+    originalBlock(p.source),
     p.check ? h('div', { class: 'notice' }, h('b', null, tr('Сверь перед публикацией: ')), p.check) : null,
     hints.map((x) => h('div', { class: 'small muted mt-s' }, x)),
     parts.length === 1 ? copyPart(parts[0], 0) : null,
