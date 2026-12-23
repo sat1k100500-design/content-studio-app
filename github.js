@@ -6,6 +6,8 @@ export class GitHub {
     this.token = token;
     this.repo = repo;
     this.blobCache = new Map();
+    this.loading = 0;
+    this.waiting = [];
   }
 
   async req(path, { method = 'GET', body, accept, raw = false } = {}) {
@@ -49,12 +51,25 @@ export class GitHub {
   comment(n, body) { return this.req(this.r(`/issues/${n}/comments`), { method: 'POST', body: { body } }); }
   reopen(n) { return this.req(this.r(`/issues/${n}`), { method: 'PATCH', body: { state: 'open' } }); }
 
+  /** A few pictures at a time, each tried again: GitHub turns away a part of two dozen requests sent at once. */
+  async loadFile(path) {
+    if (this.loading >= 4) await new Promise((r) => this.waiting.push(r)); else this.loading++;
+    try {
+      for (const pause of [1000, 3000, 0]) {
+        try { return await this.req(path, { accept: 'application/vnd.github.raw', raw: true }); } catch (e) {
+          if (!pause || e.status === 401) throw e;
+          await new Promise((r) => setTimeout(r, pause));
+        }
+      }
+    } finally { const next = this.waiting.shift(); if (next) next(); else this.loading--; }
+  }
+
   /** Private file → object URL (cached). */
   async fileUrl(path, ref) {
     const key = `${ref}:${path}`;
     if (this.blobCache.has(key)) return this.blobCache.get(key);
     const p = (async () => {
-      const blob = await this.req(this.r(`/contents/${encPath(path)}?ref=${encodeURIComponent(ref)}`), { accept: 'application/vnd.github.raw', raw: true });
+      const blob = await this.loadFile(this.r(`/contents/${encPath(path)}?ref=${encodeURIComponent(ref)}`));
       return URL.createObjectURL(blob);
     })();
     this.blobCache.set(key, p);
@@ -69,10 +84,17 @@ export class GitHub {
     } catch (e) {
       if (e.status !== 404) throw e;
     }
-    const blob = await this.req(this.r('/git/blobs'), { method: 'POST', body: { content: 'Фото, загруженные из приложения студии.\n', encoding: 'utf-8' } });
+    const readme = branch === 'push'
+      ? 'Публичный ключ и подписки на push-уведомления. Ветка обновляется автоматически.\n'
+      : 'Фото, загруженные из приложения студии.\n';
+    const blob = await this.req(this.r('/git/blobs'), { method: 'POST', body: { content: readme, encoding: 'utf-8' } });
     const tree = await this.req(this.r('/git/trees'), { method: 'POST', body: { tree: [{ path: 'README.md', mode: '100644', type: 'blob', sha: blob.sha }] } });
     const commit = await this.req(this.r('/git/commits'), { method: 'POST', body: { message: `${branch} branch`, tree: tree.sha, parents: [] } });
-    await this.req(this.r('/git/refs'), { method: 'POST', body: { ref: `refs/heads/${branch}`, sha: commit.sha } });
+    try {
+      await this.req(this.r('/git/refs'), { method: 'POST', body: { ref: `refs/heads/${branch}`, sha: commit.sha } });
+    } catch (e) {
+      if (e.status !== 422) throw e; // created concurrently
+    }
   }
 
   /** Upload a File to <branch>/<path>; returns the github.com blob URL the runner understands. */
@@ -88,23 +110,32 @@ export class GitHub {
     return Array.isArray(items) ? items.filter((x) => x.type === 'file') : [];
   }
 
-  /** Read a UTF-8 text file from the default branch → { text, sha, path, name }. */
-  async readFile(path) {
-    const j = await this.req(this.r(`/contents/${encPath(path)}`));
+  /** Read a UTF-8 text file from the default branch (or optional ref) → { text, sha, path, name }. */
+  async readFile(path, ref) {
+    const q = ref ? `?ref=${encodeURIComponent(ref)}` : '';
+    const j = await this.req(this.r(`/contents/${encPath(path)}${q}`));
     const bin = atob(String(j.content || '').replace(/\s/g, ''));
     const text = new TextDecoder().decode(Uint8Array.from(bin, (c) => c.charCodeAt(0)));
     return { text, sha: j.sha, path: j.path, name: j.name };
   }
 
-  /** Save a UTF-8 text file back to the default branch. */
-  async writeFile(path, text, sha, message) {
+  /** Save a UTF-8 text file to the default branch (or optional branch; omit sha when creating). */
+  async writeFile(path, text, sha, message, branch) {
     const bytes = new TextEncoder().encode(String(text));
     let bin = '';
     for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
     const content = btoa(bin);
     return this.req(this.r(`/contents/${encPath(path)}`), {
       method: 'PUT',
-      body: { message: message || `update ${path}`, content, sha },
+      body: { message: message || `update ${path}`, content, ...(sha ? { sha } : {}), ...(branch ? { branch } : {}) },
+    });
+  }
+
+  /** Delete a file from the default branch (or optional branch). */
+  async deleteFile(path, sha, message, branch) {
+    return this.req(this.r(`/contents/${encPath(path)}`), {
+      method: 'DELETE',
+      body: { message: message || `delete ${path}`, sha, ...(branch ? { branch } : {}) },
     });
   }
 }

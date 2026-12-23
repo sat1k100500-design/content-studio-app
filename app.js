@@ -1,11 +1,11 @@
 // Content Studio app: pick a section, drop the text, follow the agent, approve or send edits.
 // Everything private (sections, rules, tasks) lives in the private repo; this app only talks to the GitHub API.
-import { GitHub, repoFileRef } from './github.js';
+import { GitHub, repoFileRef } from './github.js?v=15'; // app.js needs exactly this version, not a cached older one
 import { DemoGitHub } from './demo.js';
-import { tr, cfgText, lang, locale, LANGS, setLang } from './i18n.js';
+import { tr, cfgText, lang, locale, LANGS, setLang } from './i18n.js?v=15';
 import { drawChat } from './tg.js';
 
-const LS = { token: 'cs.token', repo: 'cs.repo', theme: 'cs.theme', avatar: 'cs.avatar', avatarSrc: 'cs.avatarSrc', avatarCrop: 'cs.avatarCrop', bg: 'cs.bg', bgPhoto: 'cs.bgPhoto' };
+const LS = { token: 'cs.token', repo: 'cs.repo', theme: 'cs.theme', avatar: 'cs.avatar', avatarSrc: 'cs.avatarSrc', avatarCrop: 'cs.avatarCrop', bg: 'cs.bg', bgPhoto: 'cs.bgPhoto', pushKey: 'cs.pushKey', pushSubId: 'cs.pushSubId' };
 const BOT = '<!-- content-studio:bot -->';
 const STEPS = ['scout', 'plan', 'build', 'review', 'deliver'];
 const STEP_RU = { scout: tr('ищет референсы в Canva'), plan: tr('раскладывает текст по слайдам'), photos_gen: tr('генерирует фото через Gemini'), build: tr('собирает дизайн в Canva'), review: tr('проверяет дизайн'), fix: tr('исправляет замечания ревьюера'), revise: tr('вносит твои правки'), deliver: tr('готовит превью'), ideas: tr('смотрит топ-посты и пишет'), threads: tr('смотрит топ-посты и пишет') };
@@ -158,10 +158,20 @@ async function boot() {
     if (!S.demo && (e.status === 401 || e.status === 404 || e.status === 403)) return renderLogin(tr('Не получилось подключиться: {e}', { e: e.message }));
     return renderFatal(e);
   }
+  clearBadge();
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.addEventListener('message', (e) => {
+      if (e.data && e.data.type === 'cs:nav' && typeof e.data.hash === 'string') {
+        if (location.hash !== e.data.hash) location.hash = e.data.hash;
+        else tickNow();
+      }
+    });
+  }
   window.addEventListener('hashchange', route);
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) tickNow(); });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) { clearBadge(); tickNow(); } });
   route();
   schedule();
+  initPush();
 }
 
 async function refresh() {
@@ -821,7 +831,13 @@ function remoteImg(u, num, gallery, idx) {
     box.prepend(h('img', { src, alt: '', loading: 'lazy' }));
     if (gallery) box.addEventListener('click', () => openLightbox(gallery, idx));
   };
-  if (ref) S.gh.fileUrl(ref.path, ref.branch).then(put).catch(() => box.append(h('span', { class: 'small muted', style: 'padding:8px' }, tr('нет доступа'))));
+  if (ref) {
+    const load = () => S.gh.fileUrl(ref.path, ref.branch).then(put).catch(() => {
+      const again = h('button', { class: 'btn ghost', style: 'font-size:14px;padding:8px', onclick: () => { again.remove(); load(); } }, tr('Не загрузилось. Нажми, чтобы повторить'));
+      box.append(again);
+    });
+    load();
+  }
   else if (S.demo) put(u);
   else if (safeUrl(u)) box.append(h('a', { href: u, target: '_blank', rel: 'noopener', class: 'small', style: 'padding:10px;display:block' }, tr('фото в GitHub')));
   return box;
@@ -1626,7 +1642,290 @@ function openAvatarCropper(file) {
 
 const langSeg = () => h('div', { class: 'seg two' }, Object.entries(LANGS).map(([k, l]) => h('button', { class: `opt ${lang === k ? 'on' : ''}`, onclick: () => { if (lang !== k) { setLang(k); location.reload(); } } }, l)));
 
+// ---------- web push notifications ----------
+const PUSH = { ready: false, busy: false, reg: null, vapidKey: null, sub: null, status: 'loading', initPromise: null };
+
+function clearBadge() {
+  try { if (typeof navigator.clearAppBadge === 'function') navigator.clearAppBadge().catch(() => {}); } catch { /* ignore */ }
+}
+const isIos = () => /iPhone|iPad|iPod/i.test(navigator.userAgent || '') || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const isStandalone = () => Boolean(navigator.standalone || matchMedia?.('(display-mode: standalone)')?.matches);
+
+function b64UrlToBytes(s) {
+  const pad = '='.repeat((4 - (s.length % 4)) % 4);
+  const bin = atob(String(s).replace(/-/g, '+').replace(/_/g, '/') + pad);
+  return Uint8Array.from(bin, (c) => c.charCodeAt(0));
+}
+function bytesToB64Url(buf) {
+  const bytes = new Uint8Array(buf);
+  let bin = '';
+  for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+  return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+async function endpointId(endpoint) {
+  const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(String(endpoint)));
+  return [...new Uint8Array(hash)].slice(0, 8).map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+function extractSubPayload(sub) {
+  const j = typeof sub.toJSON === 'function' ? sub.toJSON() : {};
+  const p256dh = j?.keys?.p256dh || (sub.getKey?.('p256dh') ? bytesToB64Url(sub.getKey('p256dh')) : '');
+  const auth = j?.keys?.auth || (sub.getKey?.('auth') ? bytesToB64Url(sub.getKey('auth')) : '');
+  return { endpoint: sub.endpoint, keys: { p256dh, auth }, lang, createdAt: new Date().toISOString() };
+}
+function subVapidKey(sub) {
+  const raw = sub?.options?.applicationServerKey;
+  return raw ? bytesToB64Url(raw) : (localStorage.getItem(LS.pushKey) || null);
+}
+function detectPushEnv() {
+  if (S.demo) return 'demo';
+  if (isIos() && !isStandalone()) return 'need-pwa';
+  if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) return 'unsupported';
+  if (Notification.permission === 'denied') return 'denied';
+  return 'ok';
+}
+
+async function syncPushFile(sub) {
+  const payload = extractSubPayload(sub);
+  const id = await endpointId(payload.endpoint);
+  const path = `push/sub-${id}.json`;
+  const existing = await S.gh.readFile(path, 'push').catch(() => null);
+  if (existing) {
+    try {
+      const saved = JSON.parse(existing.text);
+      if (saved.endpoint === payload.endpoint && saved.keys?.p256dh === payload.keys.p256dh && saved.keys?.auth === payload.keys.auth && saved.lang === payload.lang) {
+        try { localStorage.setItem(LS.pushKey, PUSH.vapidKey || ''); localStorage.setItem(LS.pushSubId, id); } catch { /* ignore */ }
+        return;
+      }
+    } catch { /* rewrite malformed file */ }
+  } else {
+    await S.gh.ensureBranch('push');
+  }
+  await S.gh.writeFile(path, JSON.stringify(payload, null, 2) + '\n', existing?.sha || null, `sync push sub ${id}`, 'push');
+  try { localStorage.setItem(LS.pushKey, PUSH.vapidKey || ''); localStorage.setItem(LS.pushSubId, id); } catch { /* ignore */ }
+}
+
+async function deletePushFile(id) {
+  if (!id || !S.gh) return;
+  const path = `push/sub-${id}.json`;
+  const existing = await S.gh.readFile(path, 'push').catch(() => null);
+  if (existing?.sha) await S.gh.deleteFile(path, existing.sha, `remove push sub ${id}`, 'push');
+}
+
+function updatePushCard() {
+  const cur = document.getElementById('push-card');
+  if (cur) cur.replaceWith(pushCard());
+}
+
+/** Preload SW registration and VAPID key so the tap handler can call requestPermission() synchronously (iOS gesture requirement). */
+function initPush({ force = false } = {}) {
+  if (PUSH.initPromise && !force) return PUSH.initPromise;
+  PUSH.initPromise = (async () => {
+    const env = detectPushEnv();
+    if (env !== 'ok') {
+      PUSH.status = env;
+      PUSH.ready = true;
+      updatePushCard();
+      return;
+    }
+    if (force) { PUSH.status = 'loading'; updatePushCard(); }
+    let reg;
+    try {
+      const registered = await navigator.serviceWorker.register('./sw.js', { scope: './' });
+      reg = await Promise.race([
+        navigator.serviceWorker.ready.catch(() => registered),
+        new Promise((r) => setTimeout(() => r(registered), 2000)),
+      ]) || registered;
+    } catch {
+      PUSH.status = 'unsupported';
+      PUSH.ready = true;
+      updatePushCard();
+      return;
+    }
+    PUSH.reg = reg;
+
+    let keyFile = null;
+    try { keyFile = await S.gh.readFile('push/key.json', 'push'); } catch { /* 404 or offline */ }
+    let publicKey = null;
+    if (keyFile) {
+      try { publicKey = JSON.parse(keyFile.text)?.publicKey || null; } catch { /* malformed */ }
+    }
+    if (!publicKey) {
+      PUSH.vapidKey = null;
+      PUSH.status = 'no-key';
+      PUSH.ready = true;
+      updatePushCard();
+      return;
+    }
+    PUSH.vapidKey = publicKey;
+
+    if (Notification.permission === 'denied') {
+      PUSH.sub = null;
+      PUSH.status = 'denied';
+      PUSH.ready = true;
+      updatePushCard();
+      return;
+    }
+
+    let sub = null;
+    try { sub = await reg.pushManager.getSubscription(); } catch { sub = null; }
+    if (Notification.permission === 'granted' && sub) {
+      try {
+        const curKey = subVapidKey(sub);
+        if (curKey && curKey !== publicKey) {
+          const oldId = await endpointId(sub.endpoint);
+          await sub.unsubscribe().catch(() => {});
+          await deletePushFile(oldId).catch(() => {});
+          sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64UrlToBytes(publicKey) });
+          await syncPushFile(sub);
+        } else {
+          await syncPushFile(sub);
+        }
+      } catch { /* silent sync will retry next open */ }
+    }
+    PUSH.sub = sub;
+    PUSH.status = sub && Notification.permission === 'granted' ? 'on' : 'off';
+    PUSH.ready = true;
+    updatePushCard();
+  })();
+  return PUSH.initPromise;
+}
+
+function enablePush(btn) {
+  if (S.demo) {
+    toast(tr('В демо уведомления не включаются — они работают после входа с GitHub-токеном.'), 4500);
+    return;
+  }
+  if (PUSH.busy || !PUSH.vapidKey || !PUSH.reg) return;
+  // Must stay synchronous inside the click handler (no await before requestPermission) for iOS Safari.
+  const permPromise = Notification.permission === 'granted' ? Promise.resolve('granted') : Notification.requestPermission();
+  PUSH.busy = true;
+  btn.disabled = true;
+  btn.replaceChildren(h('span', { class: 'spinner' }), tr('Включаю…'));
+  (async () => {
+    try {
+      const perm = await permPromise;
+      if (perm !== 'granted') {
+        PUSH.status = perm === 'denied' ? 'denied' : 'off';
+        return;
+      }
+      let sub = await PUSH.reg.pushManager.getSubscription();
+      if (sub && subVapidKey(sub) && subVapidKey(sub) !== PUSH.vapidKey) {
+        const oldId = await endpointId(sub.endpoint);
+        await sub.unsubscribe().catch(() => {});
+        await deletePushFile(oldId).catch(() => {});
+        sub = null;
+      }
+      if (!sub) {
+        sub = await PUSH.reg.pushManager.subscribe({
+          userVisibleOnly: true,
+          applicationServerKey: b64UrlToBytes(PUSH.vapidKey),
+        });
+      }
+      await syncPushFile(sub);
+      PUSH.sub = sub;
+      PUSH.status = 'on';
+      toast(tr('Уведомления включены — скоро придёт пробное'), 3600);
+    } catch (e) {
+      toast(tr('Не удалось включить уведомления: {e}', { e: e.message || e }), 5000);
+      PUSH.status = Notification.permission === 'denied' ? 'denied' : 'off';
+    } finally {
+      PUSH.busy = false;
+      updatePushCard();
+    }
+  })();
+}
+
+async function disablePush(btn) {
+  if (PUSH.busy) return;
+  PUSH.busy = true;
+  btn.disabled = true;
+  btn.replaceChildren(h('span', { class: 'spinner dark' }), tr('Выключаю…'));
+  try {
+    const sub = PUSH.sub || (PUSH.reg && await PUSH.reg.pushManager.getSubscription());
+    const id = sub ? await endpointId(sub.endpoint) : localStorage.getItem(LS.pushSubId);
+    if (sub) await sub.unsubscribe();
+    if (id) await deletePushFile(id).catch(() => {});
+    PUSH.sub = null;
+    PUSH.status = 'off';
+    localStorage.removeItem(LS.pushKey);
+    localStorage.removeItem(LS.pushSubId);
+    toast(tr('Уведомления выключены'));
+  } catch (e) {
+    toast(tr('Не удалось выключить уведомления: {e}', { e: e.message || e }), 5000);
+  } finally {
+    PUSH.busy = false;
+    updatePushCard();
+  }
+}
+
+async function unsubscribeOnLogout() {
+  if (S.demo) return;
+  const work = (async () => {
+    try {
+      const reg = PUSH.reg || (navigator.serviceWorker && await navigator.serviceWorker.getRegistration('./'));
+      const sub = PUSH.sub || (reg && reg.pushManager && await reg.pushManager.getSubscription());
+      const id = sub ? await endpointId(sub.endpoint) : localStorage.getItem(LS.pushSubId);
+      if (id && S.gh) await deletePushFile(id).catch(() => {});
+      if (sub) await sub.unsubscribe().catch(() => {});
+    } catch { /* logout must never be blocked */ }
+    localStorage.removeItem(LS.pushKey);
+    localStorage.removeItem(LS.pushSubId);
+  })();
+  await Promise.race([work, new Promise((r) => setTimeout(r, 3000))]);
+}
+
+function pushCard() {
+  const st = PUSH.status;
+  const head = (badge) => h('div', { class: 'row', style: 'justify-content:space-between;gap:10px' },
+    h('div', { class: 'eyebrow' }, tr('УВЕДОМЛЕНИЯ')),
+    badge || null);
+  const note = (text) => h('p', { class: 'lead', style: 'margin-top:8px' }, text);
+
+  if (st === 'on') {
+    const btn = h('button', { class: 'btn soft block mt', onclick: () => disablePush(btn) }, tr('Выключить'));
+    return h('div', { id: 'push-card', class: 'card pad-lg' },
+      head(h('span', { class: 'chip s-done' }, tr('включены'))),
+      note(tr('Придут на телефон, когда агент закончит или спросит тебя.')),
+      btn);
+  }
+  if (st === 'off' || st === 'demo') {
+    const btn = h('button', { class: 'btn grad block mt', onclick: () => enablePush(btn) }, tr('Включить'));
+    return h('div', { id: 'push-card', class: 'card pad-lg' },
+      head(),
+      note(tr('Придут на телефон, когда агент закончит или спросит тебя.')),
+      btn);
+  }
+  if (st === 'denied') {
+    return h('div', { id: 'push-card', class: 'card pad-lg' },
+      head(h('span', { class: 'chip s-error' }, tr('выключены'))),
+      note(tr('Разрешение не выдано. На iPhone открой Настройки → Уведомления → Студия и включи «Допуск уведомлений».')));
+  }
+  if (st === 'need-pwa') {
+    return h('div', { id: 'push-card', class: 'card pad-lg' },
+      head(),
+      note(tr('На iPhone уведомления работают только с экрана Домой: нажми «Поделиться» → «На экран Домой», потом открой приложение оттуда.')));
+  }
+  if (st === 'unsupported') {
+    return h('div', { id: 'push-card', class: 'card pad-lg' },
+      head(),
+      note(tr('Этот браузер не поддерживает уведомления.')));
+  }
+  if (st === 'no-key') {
+    return h('div', { id: 'push-card', class: 'card pad-lg' },
+      head(),
+      note(tr('Компьютер ещё не включил уведомления — запусти раннер на ПК и проверь снова.')),
+      h('button', { class: 'btn soft sm mt', onclick: () => initPush({ force: true }) }, tr('Проверить ещё раз')));
+  }
+  return h('div', { id: 'push-card', class: 'card pad-lg' },
+    head(),
+    note(tr('Придут на телефон, когда агент закончит или спросит тебя.')),
+    h('button', { class: 'btn soft block mt', disabled: true }, h('span', { class: 'spinner dark' }), tr('Проверяю уведомления…')));
+}
+
 function renderSettings() {
+  if (!PUSH.ready || (PUSH.status === 'denied' && typeof Notification !== 'undefined' && Notification.permission !== 'denied')) {
+    initPush({ force: PUSH.ready });
+  }
   const theme = localStorage.getItem(LS.theme) || 'auto';
   const bg = localStorage.getItem(LS.bg) || 'default';
   const bgPhoto = localStorage.getItem(LS.bgPhoto);
@@ -1677,6 +1976,7 @@ function renderSettings() {
           h('button', { class: 'btn soft sm', id: 'avatar-pick', onclick: () => avatarInput.click() }, hasAvatar ? tr('Сменить фото') : tr('Загрузить фото')),
           hasAvatar && localStorage.getItem(LS.avatarSrc) ? h('button', { class: 'btn soft sm', id: 'avatar-crop', onclick: () => openAvatarCropper() }, tr('Изменить кадр')) : null,
           hasAvatar ? h('button', { class: 'btn ghost sm', onclick: () => { AVATAR_KEYS.forEach((k) => localStorage.removeItem(k)); toast(tr('Стандартный значок')); renderSettings(); } }, tr('Убрать')) : null)),
+      pushCard(),
       h('div', { class: 'field' }, h('label', null, 'Мова · Язык'), langSeg()),
       h('div', { class: 'field' }, h('label', null, tr('Тема')),
         h('div', { class: 'seg' }, [['auto', tr('Как в системе')], ['light', tr('Светлая')], ['dark', tr('Тёмная')]].map(([k, l]) => h('button', { class: `opt ${theme === k ? 'on' : ''}`, onclick: () => { localStorage.setItem(LS.theme, k); applyTheme(); renderSettings(); } }, l)))),
@@ -1700,7 +2000,7 @@ function renderSettings() {
         S.demo ? null : h('a', { class: 'btn soft block mt-s', href: `https://github.com/${S.gh.repo}/issues`, target: '_blank', rel: 'noopener' }, tr('Все задачи на GitHub'), icon('ext'))),
       S.demo
         ? h('a', { class: 'btn grad block', href: location.pathname }, tr('Выйти из демо'))
-        : h('button', { class: 'btn soft block', onclick: () => { if (confirm(tr('Выйти и забыть токен на этом устройстве?'))) { localStorage.removeItem(LS.token); location.reload(); } } }, tr('Выйти'))));
+        : h('button', { class: 'btn soft block', onclick: async () => { if (confirm(tr('Выйти и забыть токен на этом устройстве?'))) { await unsubscribeOnLogout(); localStorage.removeItem(LS.token); location.reload(); } } }, tr('Выйти'))));
 }
 
 function renderRules() {
