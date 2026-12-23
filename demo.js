@@ -159,6 +159,7 @@ export class DemoGitHub {
     }
     return JSON.parse(JSON.stringify(c));
   }
+  async reopen(n) { const i = this._issues.find((x) => x.number === n); i.state = 'open'; i.state_reason = 'reopened'; return JSON.parse(JSON.stringify(i)); }
   async ensureBranch() {}
   async upload(file, branch, path) { return URL.createObjectURL(file) + `#${path}`; }
   async fileUrl(path) { return path; }

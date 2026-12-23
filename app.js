@@ -85,7 +85,8 @@ const statusOf = (issue) => {
     const done = issue.labels.some((l) => (l.name || l) === S.cfg.statuses.done.label);
     return done || issue.state_reason === 'completed' ? 'done' : 'stopped';
   }
-  for (const [k, s] of Object.entries(S.cfg.statuses)) if (issue.labels.some((l) => (l.name || l) === s.label)) return k;
+  // open and still labelled «готово»: accepted, then sent back with edits, and the agent has not come yet
+  for (const [k, s] of Object.entries(S.cfg.statuses)) if (issue.labels.some((l) => (l.name || l) === s.label)) return k === 'done' ? 'queued' : k;
   return 'queued';
 };
 const STATUS_RU = { queued: tr('в очереди'), working: tr('в работе'), photos: tr('жду фото'), question: tr('вопрос'), review: tr('на проверке'), done: tr('готово'), error: tr('ошибка'), stopped: tr('остановлено') };
@@ -124,10 +125,16 @@ function parseBody(body) {
   return out;
 }
 
-/** The latest progress comment of a working issue, for the live card. */
+const ANSWERS = ['delivery', 'ideas', 'copy', 'threads']; // what the agent hands over
+const RUN_ENDS = [...ANSWERS, 'question', 'error', 'done', 'stopped'];
+/** The progress comment of the current run; one left from before the last answer says nothing about it. */
 function progressOf(n) {
   const cs = S.comments.get(n) || [];
-  for (let i = cs.length - 1; i >= 0; i--) { const d = botData(cs[i].body); if (d && d.kind === 'progress') return d; }
+  for (let i = cs.length - 1; i >= 0; i--) {
+    const d = botData(cs[i].body);
+    if (d && d.kind === 'progress') return d;
+    if (d && RUN_ENDS.includes(d.kind)) return null;
+  }
   return null;
 }
 
@@ -465,9 +472,9 @@ function renderNewWriting(t, d, typeSeg) {
     h('div', { class: 'dock' }, submit));
 }
 
-const canAsk = (issue) => {
+const canAsk = (issue) => { // finished tasks too: a word under them puts them back to work
   const cs = S.comments.get(issue.number) || [];
-  return statusOf(issue) === 'review' && cs.length > 0 && isBot(cs[cs.length - 1].body);
+  return ['review', 'done', 'stopped'].includes(statusOf(issue)) && cs.length > 0 && isBot(cs[cs.length - 1].body);
 };
 const boxStyle = 'padding:16px;border-radius:24px';
 const copyBtn = (text, label = tr('Скопировать'), { cls = 'soft', aria, onCopy } = {}) => h('button', { class: `btn ${cls} block mt-s`, style: 'min-height:48px;font-size:16px', 'aria-label': aria, onclick: async () => { if (await copy(text) && onCopy) onCopy(); } }, icon('copy'), label);
@@ -759,7 +766,7 @@ function renderTask(n) {
   const form = parseBody(issue.body);
   const datas = (cs || []).filter((c) => isBot(c.body)).map((c) => botData(c.body)).filter(Boolean);
   const delivery = [...datas].reverse().find((x) => x.kind === 'delivery');
-  const progress = [...datas].reverse().find((x) => x.kind === 'progress');
+  const progress = progressOf(n);
 
   const header = h('div', { class: 'card pad-lg' },
     h('div', { class: 'row', style: 'gap:16px' },
@@ -839,8 +846,8 @@ function botCard(c, issue) {
     }
     case 'plan':
       return h('div', { class: 'card pad-lg' },
-        h('div', { class: 'eyebrow' }, sun(), tr('ПЛАН')),
-        h('div', { class: 'big' }, `${d.slides} ${plural(d.slides, tr('слайд'), tr('слайда'), tr('слайдов'))}`),
+        h('div', { class: 'eyebrow' }, sun(), d.edits ? tr('ФОТО ДЛЯ ПРАВОК') : tr('ПЛАН')),
+        d.edits ? null : h('div', { class: 'big' }, `${d.slides} ${plural(d.slides, tr('слайд'), tr('слайда'), tr('слайдов'))}`),
         d.comment ? h('p', { class: 'lead pre' }, rich(d.comment)) : null,
         d.references && d.references.length ? h('div', { class: 'mt' }, h('div', { class: 'label' }, tr('Референсы из Canva')),
           h('ul', { class: 'refs' }, d.references.map((r) => h('li', null, h('b', null, r.slide ? `${r.slide}.` : '•'), h('span', null, `«${r.title || r.design_id}»${r.page ? tr(', стр. {n}', { n: r.page }) : ''}`, r.why ? h('span', { class: 'muted' }, ` — ${r.why}`) : null))))) : null,
@@ -892,8 +899,11 @@ function botCard(c, issue) {
     }
     case 'error':
       return h('div', { class: 'card pad-lg' }, h('div', { class: 'eyebrow' }, tr('⚠️ ОШИБКА'), d.stage ? ` · ${d.stage}` : ''), h('p', { class: 'lead pre' }, d.message || ''), when);
-    case 'done':
-      return h('div', { class: 'card' }, h('div', { class: 'eyebrow' }, tr('✅ ПРИНЯТО')), h('p', { class: 'lead' }, tr('Задача закрыта.')), when);
+    case 'done': {
+      const now = issue.state === 'closed' && (S.comments.get(issue.number) || []).at(-1)?.id === c.id; // not an earlier acceptance
+      return h('div', { class: 'card' }, h('div', { class: 'eyebrow' }, tr('✅ ПРИНЯТО')),
+        now ? h('p', { class: 'lead' }, isSolo(typeOf(issue)) ? tr('Задача закрыта. Тексты можно править и дальше.') : tr('Задача закрыта. Нужны правки? Жми «Правки» внизу: поменяю в этом же дизайне.')) : null, when);
+    }
     case 'stopped':
       return h('div', { class: 'card' }, h('div', { class: 'eyebrow' }, tr('⏹ ОСТАНОВЛЕНО')), when);
     default:
@@ -1185,7 +1195,8 @@ async function copy(text) {
 
 function dockFor(issue, st) {
   const n = issue.number;
-  if (st === 'done' || st === 'stopped') return h('div', { class: 'dock' }, h('button', { class: 'btn grad', onclick: () => go(`#/new/${typeOf(issue).key}`) }, tr('Новая задача')));
+  const section = typeOf(issue)?.key;
+  const finished = st === 'done' || st === 'stopped';
   if (st === 'working' || st === 'queued') {
     return h('div', { class: 'dock' },
       h('button', { class: 'btn soft', disabled: true }, h('span', { class: 'spinner dark' }), tr('Агент работает')),
@@ -1194,12 +1205,19 @@ function dockFor(issue, st) {
   const open = (mode) => openComposer(issue, mode);
   const cs = S.comments.get(n) || [];
   const last = cs.length ? cs[cs.length - 1] : null;
-  if (last && !isBot(last.body)) {
-    const txt = stripMd(last.body);
-    const isOk = st === 'review' && /^(ок|ok|окей|готово|принято|прийнято|супер|усе ок|все ок)[!.\s]*$/i.test(txt);
+  const isOk = !!last && !isBot(last.body) && /^(ок|ok|окей|готово|принято|прийнято|супер|усе ок|все ок)[!.\s]*$/i.test(stripMd(last.body));
+  if (last && !isBot(last.body) && !(finished && isOk)) {
+    const closing = st === 'review' && isOk;
     return h('div', { class: 'dock' },
-      h('button', { class: 'btn soft', disabled: true }, h('span', { class: 'spinner dark' }), isOk ? tr('Принято · закрываю…') : tr('Отправлено · жду агента…')),
-      isOk ? null : h('button', { class: 'btn ghost', style: 'flex:none', onclick: () => open(st === 'photos' ? 'photos' : st === 'question' ? 'answer' : typeOf(issue)?.key === 'threads' ? 'threads' : 'edits') }, tr('Дополнить')));
+      h('button', { class: 'btn soft', disabled: true }, h('span', { class: 'spinner dark' }), closing ? tr('Принято · закрываю…') : tr('Отправлено · жду агента…')),
+      closing ? null : h('button', { class: 'btn ghost', style: 'flex:none', onclick: () => open(st === 'photos' ? 'photos' : st === 'question' ? 'answer' : section === 'threads' ? 'threads' : 'edits') }, tr('Дополнить')));
+  }
+  if (finished) {
+    const answer = cs.map((c) => botData(c.body)).filter((d) => d && ANSWERS.includes(d.kind)).pop();
+    const mode = section === 'threads' ? 'threads' : section === 'ideas' && answer?.kind !== 'copy' ? 'ideas' : 'edits';
+    return h('div', { class: 'dock' },
+      st === 'done' || answer ? h('button', { class: 'btn soft', onclick: () => open(mode) }, { threads: tr('Поправить'), ideas: tr('Другие идеи'), edits: tr('Правки') }[mode]) : null, // stopped before there was anything to edit
+      h('button', { class: 'btn grad', onclick: () => go(`#/new/${section}`) }, tr('Новая задача')));
   }
   const sendOnce = (text, busy = tr('Отправляю…')) => async (e) => {
     const btn = e.currentTarget;
@@ -1207,13 +1225,13 @@ function dockFor(issue, st) {
     btn.replaceChildren(h('span', { class: 'spinner' }), busy);
     try { await send(n, text); } catch { btn.disabled = false; route(); }
   };
-  if (st === 'review' && typeOf(issue)?.key === 'threads') {
+  if (st === 'review' && section === 'threads') {
     return h('div', { class: 'dock three' },
       h('button', { class: 'btn grad', onclick: sendOnce('Дай ещё', '') }, tr('Ещё')),
       h('button', { class: 'btn soft', onclick: () => open('threads') }, tr('Поправить')),
       h('button', { class: 'btn ghost', onclick: () => confirmSend(n, 'ок', tr('Закрыть задачу? Треды останутся здесь.')) }, tr('Закрыть')));
   }
-  if (st === 'review' && typeOf(issue)?.key === 'ideas') {
+  if (st === 'review' && section === 'ideas') {
     const isText = (botData(last?.body) || {}).kind === 'copy';
     return h('div', { class: 'dock' },
       h('button', { class: 'btn soft', onclick: () => open(isText ? 'edits' : 'ideas') }, isText ? tr('Правки') : tr('Другие идеи')),
@@ -1262,10 +1280,19 @@ function openComposer(issue, mode, text = '') {
 }
 
 async function confirmSend(n, text, q) { if (confirm(q)) await send(n, text); }
+/** Edits under a finished task put it back in the queue. The runner reads such comments anyway, so a failure here is not an error. */
+async function reopen(n) {
+  if (S.issues.find((i) => i.number === n)?.state !== 'closed') return;
+  try {
+    const opened = await S.gh.reopen(n);
+    S.issues = S.issues.map((i) => (i.number === n ? opened : i));
+  } catch { /* it opens by itself when the agent comes */ }
+}
 async function send(n, body, quiet) {
   try {
     const c = await S.gh.comment(n, body);
     S.comments.set(n, [...(S.comments.get(n) || []), c]);
+    await reopen(n);
     if (!quiet) toast(tr('Отправлено'));
     else toast(tr('Отправлено агенту ✨'));
     route();

@@ -47,6 +47,7 @@ export class GitHub {
   comments(n) { return this.req(this.r(`/issues/${n}/comments?per_page=100`)); }
   createIssue(title, body, labels) { return this.req(this.r('/issues'), { method: 'POST', body: { title, body, labels } }); }
   comment(n, body) { return this.req(this.r(`/issues/${n}/comments`), { method: 'POST', body: { body } }); }
+  reopen(n) { return this.req(this.r(`/issues/${n}`), { method: 'PATCH', body: { state: 'open' } }); }
 
   /** Private file → object URL (cached). */
   async fileUrl(path, ref) {
