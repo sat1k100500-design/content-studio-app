@@ -2,7 +2,8 @@
 import { readFileSync } from 'node:fs';
 const strip = (s) => s.replace(/^import .*$/gm, '').replace(/^export (class|function|const|async function)/gm, '$1');
 const css = readFileSync('style.css', 'utf8');
-const js = [strip(readFileSync('i18n.js', 'utf8')), strip(readFileSync('github.js', 'utf8')), strip(readFileSync('demo.js', 'utf8')), strip(readFileSync('app.js', 'utf8'))].join('\n;\n');
+const tg = `const { drawChat } = (() => {\n${strip(readFileSync('tg.js', 'utf8'))}\nreturn { drawChat };\n})();`; // its short names stay inside
+const js = [strip(readFileSync('i18n.js', 'utf8')), tg, strip(readFileSync('github.js', 'utf8')), strip(readFileSync('demo.js', 'utf8')), strip(readFileSync('app.js', 'utf8'))].join('\n;\n');
 const cfg = process.argv[2] ? readFileSync(process.argv[2], 'utf8') : 'null';
 const hash = process.argv[3] || '';
 process.stdout.write(`<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Студия контента</title>

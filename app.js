@@ -3,6 +3,7 @@
 import { GitHub, repoFileRef } from './github.js';
 import { DemoGitHub } from './demo.js';
 import { tr, cfgText, lang, locale, LANGS, setLang } from './i18n.js';
+import { drawChat } from './tg.js';
 
 const LS = { token: 'cs.token', repo: 'cs.repo', theme: 'cs.theme', avatar: 'cs.avatar', avatarSrc: 'cs.avatarSrc', avatarCrop: 'cs.avatarCrop', bg: 'cs.bg', bgPhoto: 'cs.bgPhoto' };
 const BOT = '<!-- content-studio:bot -->';
@@ -41,6 +42,7 @@ const ICON = {
   check: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 12.5l5 5 10-11"/></svg>',
   ext: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg>',
   copy: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="8" width="12" height="12" rx="3"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg>',
+  save: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7.500 10.800L12 15.300l4.500-4.500M4.500 19.500h15"/></svg>',
   send: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M3.4 20.4l17.5-7.5a1 1 0 0 0 0-1.8L3.4 3.6a1 1 0 0 0-1.4 1.1l1.9 6.3 9.1 1-9.1 1-1.9 6.3a1 1 0 0 0 1.4 1.1z"/></svg>',
 };
 const icon = (name, cls = '') => h('span', { class: `ic ${cls}`, html: ICON[name], 'aria-hidden': 'true', style: 'display:inline-grid;place-items:center' });
@@ -549,16 +551,57 @@ const FILL = /(\[[^[\]\n]+\])/; // [a place for your own word]
 const withFills = (text) => text.split(FILL).map((x) => (FILL.test(x) ? h('mark', { class: 'fill' }, x) : x));
 const partsOf = (p) => [].concat(p.parts ?? []).filter((x) => typeof x === 'string' && x.trim());
 
-/** A staged chat for the screenshot under a one-line joke. The person types it in a real messenger, so a tap copies one message. */
-function chatScene(chat) {
-  const items = arr(chat).filter((m) => m && (m.text || m.image));
-  if (!items.length) return null;
-  return h('div', { class: 'scene' },
+// ---------- a staged chat, drawn like Telegram ----------
+const reactions = new Map(); // the picture picked for a scene, until the app is closed
+const tgDark = () => { try { return localStorage.getItem('cs.tgLight') !== '1'; } catch { return true; } };
+/** A scene for the screenshot under a one-line joke: a ready picture, only the reaction comes from the person's own gallery. */
+function chatScene(chat, key) {
+  const items = arr(chat).filter((m) => m && (m.unread || m.text || m.image));
+  if (items.filter((m) => !m.unread).length < 2) return null;
+  const wanted = items.find((m) => m.image && !m.text);
+  let file = null;
+  const img = h('img', { class: 'tg-shot', alt: `${tr('Скрин переписки')}: ${items.map((m) => m.text).filter(Boolean).join(' — ')}` });
+  const save = h('button', { class: 'btn soft block', style: 'min-height:48px;font-size:16px', disabled: true, onclick: () => savePicture(file) }, icon('save'), tr('Сохранить скрин'));
+  const theme = h('button', { class: 'btn ghost', onclick: () => {
+    try { localStorage.setItem('cs.tgLight', tgDark() ? '1' : '0'); } catch { /* stays dark */ }
+    document.querySelectorAll('.scene').forEach((x) => x.redraw?.());
+  } });
+  const pickLabel = h('span');
+  const input = h('input', { type: 'file', accept: 'image/*', class: 'hidden', onchange: async () => {
+    try { reactions.set(key, await createImageBitmap(input.files[0])); await box.redraw(); } catch { toast(tr('Не получилось открыть картинку')); }
+    input.value = '';
+  } });
+  const box = h('div', { class: 'scene' },
     h('div', { class: 'label' }, tr('Скрин переписки')),
-    items.map((m) => (m.text
-      ? h('button', { class: `say ${m.me ? 'me' : ''}`, 'aria-label': `${m.me ? tr('Она') : tr('Собеседник')}: ${m.text}. ${tr('Скопировать')}`, onclick: () => copy(m.text) }, m.text)
-      : h('div', { class: `say pic ${m.me ? 'me' : ''}` }, h('b', null, tr('Картинка: ')), m.image))),
-    h('div', { class: 'small muted' }, tr('Набери это в чате с подругой и сделай скрин. Нажми на сообщение, чтобы скопировать.')));
+    img,
+    wanted ? h('p', { class: 'small muted', style: 'margin:2px 2px 0' }, h('b', null, tr('Картинка в конце: ')), wanted.image) : null,
+    save,
+    h('div', { class: 'thread-btns', style: 'margin-top:0' }, theme, wanted ? h('label', { class: 'btn ghost', style: 'cursor:pointer' }, pickLabel, input) : null));
+  box.redraw = async () => {
+    try {
+      const canvas = await drawChat(items, { dark: tgDark(), picture: reactions.get(key) });
+      const blob = await new Promise((ok) => canvas.toBlob(ok, 'image/png'));
+      file = new File([blob], `telegram-${key.replace(/\W+/g, '-')}.png`, { type: 'image/png' });
+      const old = img.src;
+      img.src = URL.createObjectURL(blob);
+      if (old) URL.revokeObjectURL(old);
+      save.disabled = false;
+    } catch { box.classList.add('hidden'); }
+    theme.textContent = tgDark() ? tr('Светлая тема') : tr('Тёмная тема');
+    pickLabel.textContent = reactions.has(key) ? tr('Другая картинка') : tr('Добавить картинку');
+  };
+  box.redraw();
+  return box;
+}
+/** On a phone the share sheet can put a picture into Photos or straight into another app; on a computer it is a download. */
+async function savePicture(file) {
+  if (matchMedia('(pointer: coarse)').matches && navigator.canShare?.({ files: [file] })) {
+    try { await navigator.share({ files: [file] }); return; } catch (e) { if (e.name === 'AbortError') return; }
+  }
+  const url = URL.createObjectURL(file);
+  h('a', { href: url, download: file.name }).click();
+  setTimeout(() => URL.revokeObjectURL(url), 20000);
+  toast(tr('Скрин сохранён'));
 }
 
 function threadCard(p, i, issue, active, commentId) {
@@ -581,7 +624,7 @@ function threadCard(p, i, issue, active, commentId) {
       p.lang === 'en' ? h('span', { class: 'chip', title: tr('на английском') }, 'EN') : null,
       h('button', { class: 'chip s-done taken-mark', 'aria-label': tr('Взято. Снять отметку'), onclick: () => taken(false) }, icon('check'), tr('взято'), h('span', { 'aria-hidden': 'true' }, '×'))),
     chain ? parts.map((x, k) => h('div', { class: 'thread-part' }, h('div', { class: 'label' }, `${k + 1}/${parts.length}`), body(x), copyPart(x, k))) : parts.map(body),
-    chatScene(p.chat),
+    chatScene(p.chat, `${commentId}-${n}`),
     p.visual ? h('div', { class: 'photo-note' }, h('b', null, tr('Фото или видео: ')), p.visual) : null,
     h('div', { class: 'thread-meta small muted' },
       facts.length ? h('div', null, facts.map(([k, v], j) => [j ? ' · ' : '', h('b', null, k), v])) : null,
