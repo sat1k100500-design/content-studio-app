@@ -391,6 +391,11 @@ html.lb-open, html.lb-open body { overflow: hidden; touch-action: none; }
 .thread-part + .thread-part { margin-top: 18px; padding-top: 16px; border-top: 1px solid rgba(127, 127, 140, 0.22); }
 .thread-part .label { padding-left: 0; }
 .thread-part .thread-text { margin-top: 6px; }
+.scene { display: grid; gap: 6px; margin-top: 12px; padding: 12px; border-radius: var(--r-md); background: rgba(127, 127, 140, 0.12); }
+.scene .label { padding-left: 2px; }
+.say { justify-self: start; max-width: 86%; min-height: 40px; border: 0; padding: 9px 13px; border-radius: 18px 18px 18px 6px; font: inherit; font-size: 16px; line-height: 1.35; text-align: left; color: var(--ink); background: var(--card-top); cursor: pointer; overflow-wrap: anywhere; }
+.say.me { justify-self: end; border-radius: 18px 18px 6px 18px; color: #fff; background: #6246e0; }
+.say.pic { cursor: default; color: var(--ink); background: none; border: 1.5px dashed rgba(127, 127, 140, 0.6); }
 .photo-note { margin-top: 12px; padding: 12px 14px; border-radius: var(--r-sm); font-size: 16px; background: rgba(83, 102, 255, 0.09); }
 .thread-meta { display: grid; gap: 6px; margin-top: 12px; }
 .thread-btns { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }

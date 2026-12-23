@@ -549,6 +549,18 @@ const FILL = /(\[[^[\]\n]+\])/; // [a place for your own word]
 const withFills = (text) => text.split(FILL).map((x) => (FILL.test(x) ? h('mark', { class: 'fill' }, x) : x));
 const partsOf = (p) => [].concat(p.parts ?? []).filter((x) => typeof x === 'string' && x.trim());
 
+/** A staged chat for the screenshot under a one-line joke. The person types it in a real messenger, so a tap copies one message. */
+function chatScene(chat) {
+  const items = arr(chat).filter((m) => m && (m.text || m.image));
+  if (!items.length) return null;
+  return h('div', { class: 'scene' },
+    h('div', { class: 'label' }, tr('Скрин переписки')),
+    items.map((m) => (m.text
+      ? h('button', { class: `say ${m.me ? 'me' : ''}`, 'aria-label': `${m.me ? tr('Она') : tr('Собеседник')}: ${m.text}. ${tr('Скопировать')}`, onclick: () => copy(m.text) }, m.text)
+      : h('div', { class: `say pic ${m.me ? 'me' : ''}` }, h('b', null, tr('Картинка: ')), m.image))),
+    h('div', { class: 'small muted' }, tr('Набери это в чате с подругой и сделай скрин. Нажми на сообщение, чтобы скопировать.')));
+}
+
 function threadCard(p, i, issue, active, commentId) {
   const n = p.n ?? i + 1;
   const parts = partsOf(p);
@@ -569,6 +581,7 @@ function threadCard(p, i, issue, active, commentId) {
       p.lang === 'en' ? h('span', { class: 'chip', title: tr('на английском') }, 'EN') : null,
       h('button', { class: 'chip s-done taken-mark', 'aria-label': tr('Взято. Снять отметку'), onclick: () => taken(false) }, icon('check'), tr('взято'), h('span', { 'aria-hidden': 'true' }, '×'))),
     chain ? parts.map((x, k) => h('div', { class: 'thread-part' }, h('div', { class: 'label' }, `${k + 1}/${parts.length}`), body(x), copyPart(x, k))) : parts.map(body),
+    chatScene(p.chat),
     p.visual ? h('div', { class: 'photo-note' }, h('b', null, tr('Фото или видео: ')), p.visual) : null,
     h('div', { class: 'thread-meta small muted' },
       facts.length ? h('div', null, facts.map(([k, v], j) => [j ? ' · ' : '', h('b', null, k), v])) : null,
