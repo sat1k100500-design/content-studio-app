@@ -4,10 +4,10 @@ import { GitHub, repoFileRef } from './github.js';
 import { DemoGitHub } from './demo.js';
 import { tr, cfgText, lang, locale, LANGS, setLang } from './i18n.js';
 
-const LS = { token: 'cs.token', repo: 'cs.repo', theme: 'cs.theme', avatar: 'cs.avatar', bg: 'cs.bg', bgPhoto: 'cs.bgPhoto' };
+const LS = { token: 'cs.token', repo: 'cs.repo', theme: 'cs.theme', avatar: 'cs.avatar', avatarSrc: 'cs.avatarSrc', avatarCrop: 'cs.avatarCrop', bg: 'cs.bg', bgPhoto: 'cs.bgPhoto' };
 const BOT = '<!-- content-studio:bot -->';
 const STEPS = ['scout', 'plan', 'build', 'review', 'deliver'];
-const STEP_RU = { scout: tr('ищет референсы в Canva'), plan: tr('раскладывает текст по слайдам'), photos_gen: tr('генерирует фото через Gemini'), build: tr('собирает дизайн в Canva'), review: tr('проверяет дизайн'), fix: tr('исправляет замечания ревьюера'), revise: tr('вносит твои правки'), deliver: tr('готовит превью') };
+const STEP_RU = { scout: tr('ищет референсы в Canva'), plan: tr('раскладывает текст по слайдам'), photos_gen: tr('генерирует фото через Gemini'), build: tr('собирает дизайн в Canva'), review: tr('проверяет дизайн'), fix: tr('исправляет замечания ревьюера'), revise: tr('вносит твои правки'), deliver: tr('готовит превью'), ideas: tr('смотрит профиль и пишет') };
 const ATTN = ['photos', 'question', 'review', 'error'];
 const S = { gh: null, cfg: null, issues: [], comments: new Map(), demo: false, timer: null, drafts: {} };
 
@@ -290,17 +290,17 @@ function liveCard(issue, count) {
   let sheet;
   if (issue) {
     const p = progressOf(issue.number);
-    const stage = p ? p.stage : (statusOf(issue) === 'queued' ? null : 'scout');
+    const stage = p ? p.stage : (statusOf(issue) === 'queued' ? null : typeOf(issue)?.key === 'ideas' ? 'ideas' : 'scout');
     const idx = stage ? Math.max(0, STEPS.indexOf(['fix', 'revise'].includes(stage) ? 'build' : stage)) : -1;
     sheet = h('div', { class: 'sheet' },
       h('div', { class: 'eyebrow' }, sun(), stage ? tr('АГЕНТ СЕЙЧАС') : tr('В ОЧЕРЕДИ')),
-      h('p', { class: 'lead', style: 'margin-top:8px;color:#8a8a90' }, stage ? STEP_RU[stage] : tr('скоро начнёт'), ': ', h('b', { style: 'color:#0b0b0c' }, issue.title)),
-      h('div', { class: 'steps' }, STEPS.map((s, i) => h('i', { class: i < idx ? 'on' : i === idx ? 'now' : '' }))),
+      h('p', { class: 'lead', style: 'margin-top:8px' }, stage ? STEP_RU[stage] : tr('скоро начнёт'), ': ', h('b', null, issue.title)),
+      typeOf(issue)?.key === 'ideas' ? null : h('div', { class: 'steps' }, STEPS.map((s, i) => h('i', { class: i < idx ? 'on' : i === idx ? 'now' : '' }))),
       count > 1 ? h('div', { class: 'small muted mt-s' }, tr('и ещё {n} в очереди', { n: count - 1 })) : null);
   } else {
     sheet = h('div', { class: 'sheet' },
       h('div', { class: 'eyebrow' }, sun(), greeting()),
-      h('p', { class: 'lead', style: 'margin-top:8px;color:#8a8a90' }, tr('Сейчас '), h('b', { style: 'color:#0b0b0c' }, tr('никто не работает')), tr(' — можно кидать новый текст :)')));
+      h('p', { class: 'lead', style: 'margin-top:8px' }, tr('Сейчас '), h('b', null, tr('никто не работает')), tr(' — можно кидать новый текст :)')));
   }
   return h('div', { class: 'card live span-2 tap', onclick: () => (issue ? go(`#/t/${issue.number}`) : go('#/new')) }, h('div', { class: 'wash' }), clock, sheet);
 }
@@ -347,9 +347,10 @@ function renderNew(typeKey) {
   if (!t) {
     mount(topbar(tr('Новая задача'), { back: '#/' }),
       h('div', { class: 'stack' },
-        h('div', { class: 'card pad-lg' }, h('div', { class: 'eyebrow' }, sun(), tr('КУДА КИДАЕМ ТЕКСТ?')), h('div', { class: 'mt' }, typeSeg))));
+        h('div', { class: 'card pad-lg' }, h('div', { class: 'eyebrow' }, sun(), tr('ВЫБЕРИ РАЗДЕЛ')), h('div', { class: 'mt' }, typeSeg))));
     return;
   }
+  if (t.key === 'ideas') return renderNewIdeas(t, d, typeSeg);
   const field = (id) => t.fields.find((f) => f.id === id);
   const dropdown = (id, key) => {
     const f = field(id); if (!f) return null;
@@ -411,6 +412,97 @@ function renderNew(typeKey) {
     h('div', { class: 'dock' }, submit));
 }
 
+// ---------- ideas and texts ----------
+function renderNewIdeas(t, d, typeSeg) {
+  const field = (key) => t.fields.find((f) => f.key === key);
+  const known = [...new Set(studioIssues().filter((i) => typeOf(i) === t).map((i) => parseBody(i.body).profile).filter(Boolean))].slice(0, 6);
+  if (d.profile == null) d.profile = known[0] || '';
+  if (!d.language) d.language = field('language').options[field('language').default || 0];
+  const again = () => renderNewIdeas(t, d, typeSeg);
+  const profile = h('input', { class: 'input', placeholder: field('profile').placeholder || '@nick', 'aria-label': tr('Профиль'), autocapitalize: 'off', autocorrect: 'off', spellcheck: 'false', oninput: (e) => { d.profile = e.target.value; } });
+  profile.value = d.profile;
+  const ask = h('textarea', { class: 'textarea sm', placeholder: cfgText(field('ask').placeholder) || '', 'aria-label': tr('Что нужно'), oninput: (e) => { d.ask = e.target.value; } });
+  ask.value = d.ask || '';
+  const submit = h('button', { class: 'btn grad block', onclick: () => submitNew(t, d, submit) }, icon('send'), tr('Отправить агенту'));
+  mount(
+    topbar(tr('Новая задача'), { back: '#/' }),
+    h('div', { class: 'stack' },
+      typeSeg,
+      h('div', { class: 'card pad-lg' },
+        h('div', { class: 'eyebrow' }, sun(), tr('ПРОФИЛЬ')),
+        h('p', { class: 'lead', style: 'margin:6px 0 14px' }, tr('Агент запомнит его, и '), h('b', null, tr('в следующий раз скрины можно не слать')), '.'),
+        profile,
+        known.length > 1 ? h('div', { class: 'row mt-s', style: 'gap:8px;flex-wrap:wrap' }, known.map((k) => h('button', { class: 'chip', style: 'border:0;cursor:pointer', onclick: () => { d.profile = k; again(); } }, k))) : null),
+      h('div', { class: 'card pad-lg' },
+        h('div', { class: 'eyebrow' }, sun(), tr('СКРИНЫ ПРОФИЛЯ')),
+        h('p', { class: 'lead', style: 'margin:6px 0 14px' }, tr('Шапка, сетка и 1–2 поста. Чужие данные и переписки лучше закрыть.')),
+        photoPicker(d.photos, again)),
+      h('div', { class: 'card pad-lg' },
+        h('div', { class: 'eyebrow' }, tr('ЧТО НУЖНО'), h('span', { class: 'muted', style: 'text-transform:none;letter-spacing:0;font-weight:500' }, tr(' — если есть'))),
+        h('div', { class: 'mt-s' }, ask)),
+      h('div', { class: 'field' }, h('label', null, cfgText(field('language').label)),
+        h('div', { class: 'seg two' }, field('language').options.map((o) => h('button', { class: `opt ${d.language === o ? 'on' : ''}`, onclick: () => { d.language = o; again(); } }, cfgText(o)))))),
+    h('div', { class: 'dock' }, submit));
+}
+
+const canAsk = (issue) => {
+  const cs = S.comments.get(issue.number) || [];
+  return statusOf(issue) === 'review' && cs.length > 0 && isBot(cs[cs.length - 1].body);
+};
+const boxStyle = 'padding:16px;border-radius:24px';
+const copyBtn = (text, label = tr('Скопировать')) => h('button', { class: 'btn soft block mt-s', style: 'min-height:48px;font-size:16px', onclick: () => copy(text) }, icon('copy'), label);
+
+function ideasCard(d, issue, when) {
+  const p = d.profile;
+  const list = (title, items) => (items && items.length ? h('div', { class: 'mt' }, h('div', { class: 'label' }, title), h('ul', { class: 'issue-list' }, items.map((x) => h('li', null, rich(x))))) : null);
+  const active = canAsk(issue);
+  const pick = (x) => async (e) => {
+    const btn = e.currentTarget;
+    document.querySelectorAll('.pick-idea').forEach((b) => { b.disabled = true; });
+    btn.replaceChildren(h('span', { class: 'spinner dark' }), tr('Отправляю…'));
+    try { await send(issue.number, `Идея ${x.n}. ${x.title}`); } catch { route(); }
+  };
+  return h('div', { class: 'stack' },
+    p ? h('div', { class: 'card pad-lg' },
+      h('div', { class: 'eyebrow' }, sun(), tr('ВЗГЛЯД НОВОГО ЧЕЛОВЕКА')),
+      p.who ? h('p', { class: 'lead' }, h('b', null, p.who)) : null,
+      list(tr('Понятно сразу'), p.clear),
+      list(tr('Чего не хватает'), p.unclear),
+      p.bio ? h('div', { class: 'card mt', style: boxStyle }, h('div', { class: 'label' }, tr('Новая шапка')), h('div', { class: 'pre mt-s' }, p.bio), copyBtn(p.bio)) : null) : null,
+    h('div', { class: 'card pad-lg' },
+      h('div', { class: 'eyebrow' }, sun(), tr('ИДЕИ')),
+      d.comment ? h('p', { class: 'lead pre' }, rich(d.comment)) : null,
+      h('div', { class: 'stack mt' }, d.ideas.map((x) => h('div', { class: 'card', style: boxStyle },
+        h('div', { class: 'row', style: 'align-items:flex-start' },
+          h('div', { class: 'grow task-title', style: 'font-size:18px' }, `${x.n}. ${x.title}`),
+          x.goal ? h('span', { class: 'chip' }, cfgText(x.goal)) : null),
+        x.hook ? h('p', { class: 'lead', style: 'margin-top:8px' }, h('b', null, `«${x.hook}»`)) : null,
+        x.why ? h('p', { class: 'small muted', style: 'margin:8px 0 0' }, x.why) : null,
+        active ? h('button', { class: 'btn soft block mt-s pick-idea', style: 'min-height:48px;font-size:16px', onclick: pick(x) }, tr('Написать текст')) : null))),
+      when));
+}
+
+function textCard(d, issue, when) {
+  const slides = d.slides.map((s, i) => `Слайд ${i + 1}\n${s}`).join('\n\n');
+  const choice = h('div', { class: 'hidden mt-s' }, h('div', { class: 'label' }, tr('Для кого дизайн?')),
+    h('div', { class: 'seg two mt-s' }, S.cfg.types.filter((x) => x.fields.some((f) => f.key === 'text')).map((x) => h('button', { class: 'opt', onclick: () => {
+      const old = S.drafts[x.key];
+      if (old && old.text && old.text !== slides && !confirm(tr('В этом разделе уже есть черновик. Заменить его?'))) return;
+      S.drafts[x.key] = { date: defaultDate(), topic: d.topic || '', text: slides, notes: '', format: null, spanish: null, photosMode: null, photos: [], refs: [], refsText: '' };
+      go(`#/new/${x.key}`);
+      toast(tr('Текст перенесён. Проверь и отправь'));
+    } }, cfgText(x.label)))));
+  return h('div', { class: 'card pad-lg' },
+    h('div', { class: 'eyebrow' }, sun(), tr('ТЕКСТ'), d.idea_n ? ` · ${tr('идея')} ${d.idea_n}` : ''),
+    d.comment ? h('p', { class: 'lead pre' }, rich(d.comment)) : null,
+    h('div', { class: 'stack mt' }, d.slides.map((s, i) => h('div', { class: 'card', style: boxStyle }, h('div', { class: 'label' }, `${tr('Слайд')} ${i + 1}`), h('div', { class: 'pre mt-s' }, s)))),
+    copyBtn(slides, tr('Скопировать слайды')),
+    d.caption ? h('div', { class: 'card mt', style: boxStyle }, h('div', { class: 'label' }, tr('Подпись к посту')), h('div', { class: 'pre mt-s' }, d.caption), copyBtn(d.caption)) : null,
+    h('button', { class: 'btn grad block mt', onclick: () => { choice.classList.toggle('hidden'); if (!choice.classList.contains('hidden')) choice.scrollIntoView({ block: 'center', behavior: 'smooth' }); } }, tr('Сделать дизайн')),
+    choice,
+    when);
+}
+
 function photoPicker(list, onChange) {
   const input = h('input', { type: 'file', accept: 'image/*', multiple: true, class: 'hidden', onchange: (e) => { list.push(...[...e.target.files]); onChange(); } });
   return h('div', { class: 'photos' },
@@ -423,19 +515,21 @@ function photoPicker(list, onChange) {
 }
 
 async function submitNew(t, d, btn) {
-  if (!d.text.trim()) return toast(tr('Вставь текст'));
-  if (!/^\d{1,2}\.\d{1,2}$/.test(d.date.trim())) return toast(tr('Дата в виде ДД.ММ, например 24.12'));
+  const ideas = t.key === 'ideas';
+  if (ideas && !(d.profile || '').trim()) return toast(tr('Напиши ник или название профиля'));
+  if (!ideas && !d.text.trim()) return toast(tr('Вставь текст'));
+  if (!ideas && !/^\d{1,2}\.\d{1,2}$/.test(d.date.trim())) return toast(tr('Дата в виде ДД.ММ, например 24.12'));
   btn.disabled = true;
   btn.replaceChildren(h('span', { class: 'spinner' }), d.photos.length || d.refs.length ? tr('Загружаю картинки…') : tr('Отправляю…'));
   try {
     const links = await uploadPhotos(d.photos);
     const refLinks = t.fields.some((f) => f.key === 'refs') ? await uploadPhotos(d.refs, 'ref-') : [];
     const L = S.cfg.fieldLabels;
-    const val = { date: d.date.trim(), topic: d.topic.trim(), format: d.format, text: d.text.replace(/\s+$/, ''), spanish: d.spanish, refs: [d.refsText.trim(), refLinks.map((u, i) => `![Референс ${i + 1}](${u})`).join('\n')].filter(Boolean).join('\n\n'), photosMode: d.photosMode, photos: links.map((u, i) => `![Фото ${i + 1}](${u})`).join('\n'), notes: d.notes.trim() };
+    const val = { date: d.date.trim(), topic: d.topic.trim(), format: d.format, text: d.text.replace(/\s+$/, ''), spanish: d.spanish, refs: [d.refsText.trim(), refLinks.map((u, i) => `![Референс ${i + 1}](${u})`).join('\n')].filter(Boolean).join('\n\n'), photosMode: d.photosMode, photos: links.map((u, i) => `![Фото ${i + 1}](${u})`).join('\n'), notes: d.notes.trim(), profile: (d.profile || '').trim(), ask: (d.ask || '').trim(), language: d.language };
     const order = t.fields.filter((f) => f.type !== 'markdown').map((f) => f.key);
     // the runner answers in the language of the app (runner/lib/i18n.mjs reads this marker)
     const body = `<!-- content-studio:lang:${lang} -->\n\n` + order.map((k) => `### ${L[k]}\n\n${val[k] || '_No response_'}`).join('\n\n');
-    const title = `${t.titlePrefix}${val.date}${val.topic ? ' · ' + val.topic : ''}`;
+    const title = ideas ? `${t.titlePrefix}${val.profile}` : `${t.titlePrefix}${val.date}${val.topic ? ' · ' + val.topic : ''}`;
     const issue = await S.gh.createIssue(title, body, [t.label]);
     delete S.drafts[t.key];
     S.issues.unshift(issue);
@@ -486,13 +580,13 @@ function renderTask(n) {
     st === 'working' || st === 'queued'
       ? h('div', null,
         h('p', { class: 'lead' }, tr('Агент '), h('b', null, progress ? STEP_RU[progress.stage] || progress.stage : tr('скоро начнёт')), progress && progress.since ? ` · ${ago(progress.since)}` : ''),
-        h('div', { class: 'steps' }, STEPS.map((s, i) => { const idx = progress ? STEPS.indexOf(['fix', 'revise'].includes(progress.stage) ? 'build' : progress.stage === 'photos_gen' ? 'plan' : progress.stage) : -1; return h('i', { class: i < idx ? 'on' : i === idx ? 'now' : '' }); })))
+        t?.key === 'ideas' ? null : h('div', { class: 'steps' }, STEPS.map((s, i) => { const idx = progress ? STEPS.indexOf(['fix', 'revise'].includes(progress.stage) ? 'build' : progress.stage === 'photos_gen' ? 'plan' : progress.stage) : -1; return h('i', { class: i < idx ? 'on' : i === idx ? 'now' : '' }); })))
       : null,
     delivery && delivery.design ? h('a', { class: 'btn grad block mt', href: delivery.design.edit_url || delivery.design.view_url, target: '_blank', rel: 'noopener' }, tr('Открыть в Canva'), icon('ext')) : null);
 
   const yourText = h('div', { class: 'card' },
-    h('details', { class: 'more' }, h('summary', null, `${tr('Твой текст')} · ${form.date || ''}${form.photosMode ? ' · ' + cfgText(form.photosMode).split(' — ')[0] : ''}`),
-      h('div', { class: 'pre mt', style: 'font-size:16px' }, form.text || ''),
+    h('details', { class: 'more' }, h('summary', null, form.profile ? `${tr('Твой запрос')} · ${form.profile}` : `${tr('Твой текст')} · ${form.date || ''}${form.photosMode ? ' · ' + cfgText(form.photosMode).split(' — ')[0] : ''}`),
+      h('div', { class: 'pre mt', style: 'font-size:16px' }, form.text || form.ask || ''),
       form.notes ? h('p', { class: 'lead small' }, h('b', null, tr('Пожелания: ')), form.notes) : null,
       form.refs ? h('div', null, h('p', { class: 'lead small' }, h('b', null, tr('Референсы: ')), form.refs.replace(/!\[[^\]]*\]\([^)]*\)/g, '').trim()), photosOf(form.refs, tr('Референс'))) : null,
       photosOf(form.photos || '')));
@@ -568,8 +662,12 @@ function botCard(c, issue) {
             h('div', { class: 'prompt' }, p.prompt),
             h('button', { class: 'btn soft block mt-s', style: 'min-height:48px;font-size:16px', onclick: () => copy(p.prompt) }, icon('copy'), tr('Скопировать'))))) : null,
         when);
+    case 'ideas':
+      return ideasCard(d, issue, when);
+    case 'copy':
+      return textCard(d, issue, when);
     case 'question':
-      return h('div', { class: 'card pad-lg' }, h('div', { class: 'eyebrow' }, sun(), tr('ВОПРОС')), h('p', { class: 'lead' }, h('b', null, d.question)), d.comment ? h('p', { class: 'lead small pre' }, rich(d.comment)) : null, when);
+      return h('div', { class: 'card pad-lg' }, h('div', { class: 'eyebrow' }, sun(), tr('ВОПРОС')), h('p', { class: 'lead pre' }, h('b', null, d.question)), d.comment ? h('p', { class: 'lead small pre' }, rich(d.comment)) : null, when);
     case 'delivery': {
       const gallery = [];
       if (d.grid) gallery.push({ label: tr('Все'), load: () => resolveFile(d.grid) });
@@ -915,6 +1013,12 @@ function dockFor(issue, st) {
     btn.replaceChildren(h('span', { class: 'spinner' }), tr('Отправляю…'));
     try { await send(n, text); } catch { btn.disabled = false; route(); }
   };
+  if (st === 'review' && typeOf(issue)?.key === 'ideas') {
+    const isText = (botData(last?.body) || {}).kind === 'copy';
+    return h('div', { class: 'dock' },
+      h('button', { class: 'btn soft', onclick: () => open(isText ? 'edits' : 'ideas') }, isText ? tr('Правки') : tr('Другие идеи')),
+      h('button', { class: 'btn ghost', style: 'flex:none', onclick: () => confirmSend(n, 'ок', tr('Закрыть задачу? Идеи и тексты останутся здесь.')) }, tr('Закрыть')));
+  }
   if (st === 'review') return h('div', { class: 'dock' }, h('button', { class: 'btn soft', onclick: () => open('edits') }, tr('Правки')), h('button', { class: 'btn grad', onclick: sendOnce('ок') }, icon('check'), tr('Всё ок')));
   if (st === 'photos') return h('div', { class: 'dock' }, h('button', { class: 'btn grad', onclick: () => open('photos') }, tr('Прислать фото')));
   if (st === 'question') return h('div', { class: 'dock' }, h('button', { class: 'btn grad', onclick: () => open('answer') }, tr('Ответить')));
@@ -925,8 +1029,8 @@ function dockFor(issue, st) {
 function openComposer(issue, mode) {
   const n = issue.number;
   const photos = [];
-  const title = { edits: tr('Что поправить?'), photos: tr('Фото по порядку'), answer: tr('Твой ответ') }[mode];
-  const ta = h('textarea', { class: 'textarea sm', placeholder: mode === 'photos' ? (typeOf(issue)?.fields.find((f) => f.id === 'photos_mode')?.options?.includes(S.cfg.photoModes.generate) ? tr('Можно без текста. Или: «без фото на 3», «сгенерируй сам»') : tr('Можно частями. Или напиши: «другой промпт на 3»')) : tr('Пиши обычным текстом…') });
+  const title = { edits: tr('Что поправить?'), photos: tr('Фото по порядку'), answer: tr('Твой ответ'), ideas: tr('Что придумать?') }[mode];
+  const ta = h('textarea', { class: 'textarea sm', placeholder: mode === 'ideas' ? tr('Попроси другие идеи, напиши свою тему или добавь скрины') : mode === 'photos' ? (typeOf(issue)?.fields.find((f) => f.id === 'photos_mode')?.options?.includes(S.cfg.photoModes.generate) ? tr('Можно без текста. Или: «без фото на 3», «сгенерируй сам»') : tr('Можно частями. Или напиши: «другой промпт на 3»')) : tr('Пиши обычным текстом…') });
   const box = h('div');
   const redraw = () => box.replaceChildren(photoPicker(photos, redraw));
   redraw();
@@ -1002,7 +1106,7 @@ function renderLogin(err) {
       topbar(h('span', null, tr('Студия'), h('span', { class: 'soft' }, tr(' контента')))),
       h('div', { class: 'stack' },
         h('div', { class: 'card live', style: 'min-height:292px' }, h('div', { class: 'wash' }), h('div', { class: 'clock' }, tr('Привет')),
-          h('div', { class: 'sheet' }, h('div', { class: 'eyebrow' }, sun(), tr('ОДИН РАЗ НА УСТРОЙСТВЕ')), h('p', { class: 'lead', style: 'margin-top:8px;color:#8a8a90' }, tr('Подключи '), h('b', { style: 'color:#0b0b0c' }, tr('GitHub-токен')), tr(' — он хранится только в этом браузере.')))),
+          h('div', { class: 'sheet' }, h('div', { class: 'eyebrow' }, sun(), tr('ОДИН РАЗ НА УСТРОЙСТВЕ')), h('p', { class: 'lead', style: 'margin-top:8px' }, tr('Подключи '), h('b', null, tr('GitHub-токен')), tr(' — он хранится только в этом браузере.')))),
         err ? h('div', { class: 'card' }, h('p', { class: 'lead', style: 'margin:0;color:var(--err)' }, err)) : null,
         h('div', { class: 'card pad-lg stack' },
           h('div', { class: 'field' }, h('label', null, tr('Репозиторий')), repo),
@@ -1064,6 +1168,226 @@ function resizeImageDataUrl(file, { maxSide = 1200, square = false, quality = 0.
   });
 }
 
+// ---------- avatar cropper ----------
+const AVATAR = { size: 512, srcSide: 1000, maxZoom: 4 };
+const AVATAR_KEYS = [LS.avatar, LS.avatarSrc, LS.avatarCrop];
+
+/** Part of an image as a JPEG data URL; transparent pictures get a white background, as in the cropper. */
+function drawJpeg(img, sx, sy, sw, sh, dw, dh, quality) {
+  const c = h('canvas', { width: dw, height: dh });
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#fff';
+  ctx.fillRect(0, 0, dw, dh);
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(img, sx, sy, sw, sh, 0, 0, dw, dh);
+  return c.toDataURL('image/jpeg', quality);
+}
+
+/** Throws when the avatar does not fit (the previous one stays). `src` is the copy for a later re-crop; it is optional. */
+function saveAvatar(data, src, crop) {
+  const oldSrc = localStorage.getItem(LS.avatarSrc);
+  try { localStorage.setItem(LS.avatar, data); } catch (e) {
+    if (!src || !oldSrc) throw e;
+    // the copy of the previous photo is about to go anyway: free its place and try once more
+    localStorage.removeItem(LS.avatarSrc);
+    try { localStorage.setItem(LS.avatar, data); } catch (e2) {
+      try { localStorage.setItem(LS.avatarSrc, oldSrc); } catch { /* the avatar itself is intact */ }
+      throw e2;
+    }
+  }
+  localStorage.removeItem(LS.avatarCrop);
+  if (src) localStorage.removeItem(LS.avatarSrc);
+  try {
+    if (src) localStorage.setItem(LS.avatarSrc, src);
+    localStorage.setItem(LS.avatarCrop, JSON.stringify(crop));
+  } catch { /* no room for the copy: «Изменить кадр» is not offered, or it opens centred */ }
+}
+
+function savedAvatarCrop() {
+  try {
+    const c = JSON.parse(localStorage.getItem(LS.avatarCrop));
+    if ([c.x, c.y, c.zoom].every(Number.isFinite)) return c;
+  } catch { /* nothing saved */ }
+  return null;
+}
+
+/** Choose the visible part of the profile photo: a new file, or (without a file) the saved copy of the current one. */
+function openAvatarCropper(file) {
+  if (document.querySelector('.crop')) return;
+  const url = file ? URL.createObjectURL(file) : localStorage.getItem(LS.avatarSrc);
+  const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+  const backId = document.activeElement && document.activeElement.id;
+  // the crop square in photo pixels: its centre and the zoom (1 = the square just fits into the photo)
+  let nw = 0, nh = 0, cx = 0, cy = 0, zoom = 1;
+  let changed = !!file;
+  let ready = false, closed = false;
+
+  const img = h('img', { class: 'crop-img hidden', alt: '', draggable: 'false' });
+  const spin = h('div', { class: 'spinner' });
+  const ring = h('div', { class: 'crop-ring' });
+  const stage = h('div', { class: 'crop-stage', tabindex: '0', role: 'group', 'aria-label': tr('Фото профиля'), 'aria-describedby': 'crop-hint' }, img, ring, spin);
+  const slider = h('input', { type: 'range', class: 'crop-range', min: 1, max: AVATAR.maxZoom, step: 0.01, value: 1, disabled: true, 'aria-label': tr('Масштаб'), oninput: () => setZoom(Number(slider.value)) });
+  const okBtn = h('button', { class: 'btn grad', disabled: true, onclick: done }, tr('Готово'));
+  const sheet = h('div', { class: 'crop-sheet', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'crop-title', tabindex: '-1' },
+    stage,
+    h('div', { class: 'crop-side' },
+      h('div', { class: 'task-title', id: 'crop-title' }, tr('Фото профиля')),
+      h('div', { class: 'small muted', id: 'crop-hint' }, tr('Двигай фото, меняй масштаб щипком или ползунком')),
+      h('div', { class: 'crop-zoom' }, icon('img'), slider, icon('img', 'lg')),
+      h('div', { class: 'crop-btns' }, h('button', { class: 'btn soft', onclick: () => close() }, tr('Отмена')), okBtn)));
+  const overlay = h('div', { class: 'crop' }, sheet);
+
+  const side = (z = zoom) => Math.min(nw, nh) / z; // crop square, photo pixels
+  const pxPer = (z = zoom) => ring.getBoundingClientRect().width / side(z); // screen pixels per photo pixel
+
+  function render() {
+    if (!ready) return;
+    // whole-pixel layout size, the rest goes into the scale: browsers round it, and at 4x that would show
+    const base = pxPer(1), k = pxPer(), mid = stage.getBoundingClientRect().width / 2;
+    const w = Math.max(1, Math.round(nw * base)), hh = Math.max(1, Math.round(nh * base));
+    img.style.width = `${w}px`;
+    img.style.height = `${hh}px`;
+    img.style.transform = `translate(${mid - cx * k}px, ${mid - cy * k}px) scale(${(nw * k) / w}, ${(nh * k) / hh})`;
+    slider.value = zoom;
+    slider.setAttribute('aria-valuetext', `${Math.round(zoom * 100)}%`);
+  }
+  function setCrop(x, y, z) {
+    const before = `${cx} ${cy} ${zoom}`;
+    zoom = clamp(z, 1, AVATAR.maxZoom);
+    const half = side() / 2;
+    cx = clamp(x, half, nw - half);
+    cy = clamp(y, half, nh - half);
+    if (before !== `${cx} ${cy} ${zoom}`) changed = true;
+    render();
+  }
+  /** Zoom around a point given in screen pixels from the centre of the circle. */
+  function setZoom(z, at = { x: 0, y: 0 }) {
+    if (!ready) return;
+    const next = clamp(z, 1, AVATAR.maxZoom);
+    const k0 = pxPer(), k1 = pxPer(next);
+    setCrop(cx + at.x / k0 - at.x / k1, cy + at.y / k0 - at.y / k1, next);
+  }
+  const fromCentre = (e) => { const r = ring.getBoundingClientRect(); return { x: e.clientX - r.left - r.width / 2, y: e.clientY - r.top - r.height / 2 }; };
+
+  // one finger or the mouse moves, two fingers move and zoom; every added or lifted finger starts a new gesture
+  const fingers = new Map();
+  let from = null;
+  function pose() {
+    const p = [...fingers.values()].slice(0, 2);
+    const a = p[0], b = p[1] || a;
+    return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, dist: Math.hypot(a.x - b.x, a.y - b.y) };
+  }
+  const restart = () => { from = fingers.size ? { ...pose(), cx, cy, zoom } : null; stage.classList.toggle('drag', !!from); };
+  stage.addEventListener('pointerdown', (e) => {
+    if (!ready || (e.pointerType === 'mouse' && e.button !== 0)) return;
+    try { stage.setPointerCapture(e.pointerId); } catch { /* the pointer is already gone */ }
+    fingers.set(e.pointerId, fromCentre(e));
+    restart();
+  });
+  stage.addEventListener('pointermove', (e) => {
+    if (!fingers.has(e.pointerId)) return;
+    fingers.set(e.pointerId, fromCentre(e));
+    const now = pose();
+    const z = clamp(from.dist > 0 ? from.zoom * (now.dist / from.dist) : from.zoom, 1, AVATAR.maxZoom);
+    const k0 = pxPer(from.zoom), k1 = pxPer(z);
+    setCrop(from.cx + from.x / k0 - now.x / k1, from.cy + from.y / k0 - now.y / k1, z);
+  });
+  const lift = (e) => { if (fingers.delete(e.pointerId)) restart(); };
+  ['pointerup', 'pointercancel', 'lostpointercapture'].forEach((t) => stage.addEventListener(t, lift));
+  stage.addEventListener('wheel', (e) => {
+    e.preventDefault();
+    const dy = clamp(e.deltaY * (e.deltaMode ? 33 : 1), -120, 120);
+    setZoom(zoom * Math.exp(-dy * (e.ctrlKey ? 0.01 : 0.002)), fromCentre(e)); // ctrlKey = pinch on a trackpad
+    if (from) restart();
+  }, { passive: false });
+  stage.addEventListener('keydown', (e) => {
+    const step = 12 / (ready ? pxPer() : 1);
+    const move = { ArrowLeft: [step, 0], ArrowRight: [-step, 0], ArrowUp: [0, step], ArrowDown: [0, -step] }[e.key];
+    if (!ready || !(move || '+=-'.includes(e.key))) return;
+    e.preventDefault();
+    if (move) setCrop(cx + move[0], cy + move[1], zoom);
+    else setZoom(e.key === '-' ? zoom / 1.15 : zoom * 1.15);
+  });
+
+  // no page scroll, and no flick: after a quick flick Chrome swallows the next tap, i.e. the first press on «Готово»
+  overlay.addEventListener('touchmove', (e) => { if (e.target !== slider) e.preventDefault(); }, { passive: false });
+  // a drag that started on the photo and ended outside the sheet must not close it
+  let downOutside = false;
+  overlay.addEventListener('pointerdown', (e) => { downOutside = e.target === overlay; });
+  overlay.addEventListener('click', (e) => { if (e.target === overlay && downOutside) close(); });
+  const onKey = (e) => { if (e.key === 'Escape') { e.preventDefault(); close(); } };
+  const onHash = () => close();
+  const resized = new ResizeObserver(() => { render(); if (from) restart(); });
+
+  function close() {
+    if (closed) return;
+    closed = true;
+    resized.disconnect();
+    window.removeEventListener('keydown', onKey);
+    window.removeEventListener('hashchange', onHash);
+    document.documentElement.classList.remove('lb-open');
+    $app().inert = false;
+    overlay.remove();
+    img.removeAttribute('src');
+    if (file) URL.revokeObjectURL(url);
+    refocus();
+  }
+  function refocus() { const el = backId && document.getElementById(backId); if (el) el.focus({ preventScroll: true }); }
+
+  function done() {
+    if (!ready || closed) return;
+    if (!changed) return close();
+    try {
+      const s = side();
+      const out = clamp(Math.round(s * 2), 1, AVATAR.size); // a tiny photo is enlarged twice at most
+      const data = drawJpeg(img, cx - s / 2, cy - s / 2, s, s, out, out, 0.88);
+      let copy = null;
+      if (file) {
+        const k = Math.min(1, AVATAR.srcSide / Math.max(nw, nh));
+        const w = Math.max(1, Math.round(nw * k)), hh = Math.max(1, Math.round(nh * k));
+        copy = drawJpeg(img, 0, 0, nw, nh, w, hh, 0.82);
+      }
+      try {
+        saveAvatar(data, copy, { x: cx / nw, y: cy / nh, zoom });
+        toast(tr('Фото профиля обновлено'));
+      } catch {
+        toast(tr('В памяти браузера нет места — фото не сохранилось.') + (localStorage.getItem(LS.bgPhoto) ? ` ${tr('Можно сбросить своё фото фона и попробовать ещё раз.')}` : ''), 6000);
+      }
+    } catch { toast(tr('Не удалось сохранить фото')); }
+    close();
+    renderSettings();
+    refocus();
+  }
+
+  img.onload = () => {
+    if (closed) return;
+    nw = img.naturalWidth; nh = img.naturalHeight;
+    if (!nw || !nh) return img.onerror();
+    spin.remove();
+    img.classList.remove('hidden');
+    ready = true;
+    slider.disabled = okBtn.disabled = false;
+    const c = (!file && savedAvatarCrop()) || { x: 0.5, y: 0.5, zoom: 1 };
+    setCrop(c.x * nw, c.y * nh, c.zoom);
+    changed = !!file;
+  };
+  img.onerror = () => {
+    if (closed) return;
+    close();
+    toast(tr('Не получилось открыть этот файл. Выбери фото в формате JPG или PNG.'), 5000);
+    if (!file) { localStorage.removeItem(LS.avatarSrc); localStorage.removeItem(LS.avatarCrop); renderSettings(); } // the copy is damaged
+  };
+
+  window.addEventListener('keydown', onKey);
+  window.addEventListener('hashchange', onHash);
+  document.documentElement.classList.add('lb-open');
+  $app().inert = true;
+  document.body.append(overlay);
+  resized.observe(stage);
+  sheet.focus({ preventScroll: true });
+  img.src = url;
+}
+
 const langSeg = () => h('div', { class: 'seg two' }, Object.entries(LANGS).map(([k, l]) => h('button', { class: `opt ${lang === k ? 'on' : ''}`, onclick: () => { if (lang !== k) { setLang(k); location.reload(); } } }, l)));
 
 function renderSettings() {
@@ -1074,14 +1398,10 @@ function renderSettings() {
 
   const avatarInput = h('input', {
     type: 'file', accept: 'image/*', class: 'hidden',
-    onchange: async (e) => {
-      const f = e.target.files && e.target.files[0]; if (!f) return;
-      try {
-        const data = await resizeImageDataUrl(f, { maxSide: 256, square: true, quality: 0.85 });
-        localStorage.setItem(LS.avatar, data);
-        toast(tr('Фото профиля обновлено'));
-        renderSettings();
-      } catch (err) { toast(err.message || tr('Не удалось сохранить фото')); }
+    onchange: (e) => {
+      const f = e.target.files && e.target.files[0];
+      e.target.value = ''; // so that the same file can be chosen again
+      if (f) openAvatarCropper(f);
     },
   });
 
@@ -1118,8 +1438,9 @@ function renderSettings() {
             h('div', { class: 'task-title ellipsis' }, S.demo ? 'demo/content-studio' : S.gh.repo))),
         h('div', { class: 'btn-row mt' },
           avatarInput,
-          h('button', { class: 'btn soft sm', onclick: () => avatarInput.click() }, hasAvatar ? tr('Сменить фото') : tr('Загрузить фото')),
-          hasAvatar ? h('button', { class: 'btn ghost sm', onclick: () => { localStorage.removeItem(LS.avatar); toast(tr('Стандартный значок')); renderSettings(); } }, tr('Убрать')) : null)),
+          h('button', { class: 'btn soft sm', id: 'avatar-pick', onclick: () => avatarInput.click() }, hasAvatar ? tr('Сменить фото') : tr('Загрузить фото')),
+          hasAvatar && localStorage.getItem(LS.avatarSrc) ? h('button', { class: 'btn soft sm', id: 'avatar-crop', onclick: () => openAvatarCropper() }, tr('Изменить кадр')) : null,
+          hasAvatar ? h('button', { class: 'btn ghost sm', onclick: () => { AVATAR_KEYS.forEach((k) => localStorage.removeItem(k)); toast(tr('Стандартный значок')); renderSettings(); } }, tr('Убрать')) : null)),
       h('div', { class: 'field' }, h('label', null, 'Мова · Язык'), langSeg()),
       h('div', { class: 'field' }, h('label', null, tr('Тема')),
         h('div', { class: 'seg' }, [['auto', tr('Как в системе')], ['light', tr('Светлая')], ['dark', tr('Тёмная')]].map(([k, l]) => h('button', { class: `opt ${theme === k ? 'on' : ''}`, onclick: () => { localStorage.setItem(LS.theme, k); applyTheme(); renderSettings(); } }, l)))),
@@ -1223,13 +1544,63 @@ function applyTheme() {
   if (bg === 'photo' && bgPhoto) {
     root.dataset.bg = 'photo';
     root.style.setProperty('--bg-photo', `url("${bgPhoto}")`);
-  } else if (bg && bg !== 'default') {
-    root.dataset.bg = bg;
-    root.style.removeProperty('--bg-photo');
-  } else {
-    delete root.dataset.bg;
-    root.style.removeProperty('--bg-photo');
+    applyPhotoTone(bgPhoto);
+    return;
   }
+  if (bg && bg !== 'default') root.dataset.bg = bg; else delete root.dataset.bg;
+  delete root.dataset.tone;
+  delete root.dataset.calm;
+  for (const v of ['--bg-photo', '--bg-scrim', '--bg-pill']) root.style.removeProperty(v);
+}
+
+/** Dark or light text over the user's photo, and how much veil it needs; measured once per photo and remembered. */
+const BG_TONE_KEY = 'cs.bgTone';
+async function applyPhotoTone(src) {
+  const root = document.documentElement;
+  let sig = src.length;
+  for (let i = 0; i < src.length; i++) sig = (sig * 31 + src.charCodeAt(i)) | 0;
+  let m = null;
+  try { m = JSON.parse(localStorage.getItem(BG_TONE_KEY)); } catch { /* measure again */ }
+  if (!m || m.sig !== sig) {
+    try { m = { sig, ...(await measurePhoto(src)) }; } catch { return; } // style.css has safe defaults
+    try { localStorage.setItem(BG_TONE_KEY, JSON.stringify(m)); } catch { /* storage is full, measure next time */ }
+    if (root.dataset.bg !== 'photo' || localStorage.getItem(LS.bgPhoto) !== src) return;
+  }
+  // a light veil over the whole photo; whatever is still missing goes right behind the text
+  const scrim = Math.min(m.veil, 0.25);
+  const pill = 1 - (1 - m.veil) / (1 - scrim);
+  const rgb = m.tone === 'light' ? '246, 246, 250' : '10, 12, 20';
+  root.dataset.tone = m.tone;
+  if (pill > 0.01) delete root.dataset.calm; else root.dataset.calm = '';
+  root.style.setProperty('--bg-scrim', `rgba(${rgb}, ${scrim.toFixed(2)})`);
+  root.style.setProperty('--bg-pill', `rgba(${rgb}, ${pill.toFixed(2)})`);
+}
+async function measurePhoto(src) {
+  const img = new Image();
+  img.src = src;
+  await img.decode();
+  const k = Math.min(1, 160 / Math.max(img.naturalWidth, img.naturalHeight));
+  const c = document.createElement('canvas');
+  c.width = Math.max(1, Math.round(img.naturalWidth * k));
+  c.height = Math.max(1, Math.round(img.naturalHeight * k));
+  const ctx = c.getContext('2d');
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(img, 0, 0, c.width, c.height);
+  const px = ctx.getImageData(0, 0, c.width, c.height).data;
+  const lin = (v) => { const s = v / 255; return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4; };
+  // the thinnest veil that leaves under 0.5% of the photo too bright (or too dark) for 4.5:1 text
+  const veilFor = (veil, ok) => {
+    for (let a = 0; a < 0.9; a += 0.02) {
+      const mix = (i, ch) => lin(px[i + ch] * (1 - a) + veil[ch] * a);
+      let bad = 0;
+      for (let i = 0; i < px.length; i += 4) if (!ok(0.2126 * mix(i, 0) + 0.7152 * mix(i, 1) + 0.0722 * mix(i, 2))) bad++;
+      if (bad <= px.length / 4 * 0.005) return a;
+    }
+    return 0.9;
+  };
+  const dark = veilFor([10, 12, 20], (l) => l < 0.15); // under #f2f2f7 text
+  const light = veilFor([246, 246, 250], (l) => l > 0.37); // under #3a3a42 text
+  return dark <= light ? { tone: 'dark', veil: dark } : { tone: 'light', veil: light };
 }
 
 // ---------- dates ----------

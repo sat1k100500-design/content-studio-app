@@ -4,7 +4,7 @@ const DEMO_BOT = '<!-- content-studio:bot -->';
 const bot = (data, text = '') => `${DEMO_BOT}\n<!-- content-studio:data:${enc(data)} -->\n${text}`;
 const minsAgo = (m) => new Date(Date.now() - m * 60000).toISOString();
 
-const FIELD_LABELS = { date: 'Дата публикации', topic: 'Тема (коротко)', format: 'Формат', text: 'Текст', spanish: 'Испанский текст', refs: 'Референсы', photosMode: 'Фото', photos: 'Файлы фото', notes: 'Пожелания' };
+const FIELD_LABELS = { date: 'Дата публикации', topic: 'Тема (коротко)', format: 'Формат', text: 'Текст', spanish: 'Испанский текст', refs: 'Референсы', photosMode: 'Фото', photos: 'Файлы фото', notes: 'Пожелания', profile: 'Профиль', ask: 'Что нужно', language: 'Язык текстов' };
 const PHOTO_MODES = { prompts: 'Напиши промпты — я сгенерирую и пришлю', attached: 'Фото прикреплены ниже', generate: 'Сгенерируй сам (Gemini)', none: 'Без новых фото' };
 const F = (id, key, type, extra = {}) => ({ id, key, type, label: FIELD_LABELS[key], ...extra });
 const baseFields = [F('date', 'date', 'input', { required: true }), F('topic', 'topic', 'input', { placeholder: 'генеральная уборка' })];
@@ -24,6 +24,7 @@ export const GENERIC_CONFIG = {
     { key: 'stories', label: 'Сторис · бренд', shortName: 'Сторис\nбренд', formDescription: 'Серия сторис 9:16, два языка на слайде.', titlePrefix: 'Сторис · ', fields: [...baseFields, F('text', 'text', 'textarea', { required: true }), ...tail] },
     { key: 'post', label: 'Пост · бренд', shortName: 'Пост\nбренд', formDescription: 'Пост или карусель 4:5.', titlePrefix: 'Пост · ', fields: [...baseFields, F('format', 'format', 'dropdown', { options: ['Карусель (несколько слайдов)', 'Один слайд'] }), F('text', 'text', 'textarea', { required: true }), ...tail] },
     { key: 'clinic', label: 'Испанский центр', shortName: 'Испанский\nцентр', formDescription: 'Карусель или сторис: UA сверху, ES снизу.', titlePrefix: 'Испанский центр · ', fields: [...baseFields, F('format', 'format', 'dropdown', { options: ['Пост-карусель 4:5', 'Сторис 9:16'] }), F('text', 'text', 'textarea', { required: true }), F('spanish', 'spanish', 'dropdown', { options: ['Есть в тексте', 'Переведи сам'] }), ...tail] },
+    { key: 'ideas', label: 'Идеи и тексты', shortName: 'Идеи\nи тексты', formDescription: 'Кинь скрины профиля. Агент подскажет, о чём писать, и напишет текст, готовый для дизайна.', titlePrefix: 'Идеи · ', fields: [F('profile', 'profile', 'input', { placeholder: '@nick' }), F('ask', 'ask', 'textarea', { placeholder: 'хочу больше записей на январь; нужны идеи и одна карусель' }), F('language', 'language', 'dropdown', { options: ['Украинский', 'Русский'], default: 0 }), F('photos', 'photos', 'textarea')] },
   ],
 };
 
@@ -56,6 +57,7 @@ export class DemoGitHub {
       const v = { date, topic, format: t.fields.find((f) => f.key === 'format')?.options[0], text, spanish: 'Есть в тексте', photosMode: Object.values(this.cfg.photoModes)[mode], photos: '', notes: '' };
       return t.fields.map((f) => `### ${this.cfg.fieldLabels[f.key]}\n\n${v[f.key] || '_No response_'}`).join('\n\n');
     };
+    const TI = this.cfg.types.find((t) => t.key === 'ideas');
     const L = (t, s) => [{ name: t.label }, ...(s ? [{ name: S[s].label }] : [])];
     this._issues = [
       { number: 14, title: `${T1.titlePrefix}24.12 · чистые окна`, state: 'open', labels: L(T1, 'working'), body: body(T1, '24.12', 'чистые окна', 'Сторіс 1\nЧисті вікна — це світло у вашому домі.\n\nCzyste okna to światło w Twoim domu.'), created_at: minsAgo(18), updated_at: minsAgo(1) },
@@ -64,6 +66,7 @@ export class DemoGitHub {
       { number: 11, title: `${T1.titlePrefix}22.12 · отзывы`, state: 'closed', state_reason: 'completed', labels: L(T1, 'done'), body: body(T1, '22.12', 'отзывы', 'Сторіс 1…'), created_at: minsAgo(2000), updated_at: minsAgo(1500) },
       { number: 10, title: `${T2.titlePrefix}21.12 · CHCĘ vs MOGĘ`, state: 'closed', state_reason: 'completed', labels: L(T2, 'done'), body: body(T2, '21.12', 'CHCĘ vs MOGĘ', 'Пост-карусель…'), created_at: minsAgo(3000), updated_at: minsAgo(2500) },
     ];
+    if (TI) this._issues.splice(1, 0, { number: 15, title: `${TI.titlePrefix}@lina.nails`, state: 'open', labels: L(TI, 'review'), body: `### ${this.cfg.fieldLabels.profile}\n\n@lina.nails\n\n### ${this.cfg.fieldLabels.ask}\n\nроблю манікюр вдома, хочу більше записів на січень\n\n### ${this.cfg.fieldLabels.language}\n\nУкраинский`, created_at: minsAgo(30), updated_at: minsAgo(5) });
     const plan = (slides, prompts) => bot({ kind: 'plan', slides, comment: 'Польский текст для слайда 4 **перевёл сам** — проверь, пожалуйста.', references: [
       { slide: 1, title: 'Архив сторис (ранние)', page: 8, why: 'текст на сплошной плашке, фото снизу' },
       { slide: 2, title: 'Архив сторис (ранние)', page: 13, why: 'список из 4 пунктов' },
@@ -91,6 +94,14 @@ export class DemoGitHub {
         { id: 8, body: bot({ kind: 'done' }), created_at: minsAgo(1500), updated_at: minsAgo(1500) },
       ],
       10: [],
+      15: [
+        { id: 21, body: bot({ kind: 'ideas', profile: { who: 'Лина, мастер маникюра, работает одна в домашнем кабинете.', clear: ['Это маникюр', 'Записаться можно в директ'], unclear: ['В сетке нет фото готовых ногтей. Добавь 3–4 реальные работы', 'Не видно цен. Сделай пост с ценами и закрепи его'], bio: 'Манікюр і покриття 💅\nПрацюю сама, у домашньому кабінеті\nЗапис у директ 👇' }, ideas: [
+          { n: 1, goal: 'продажа', title: 'Ціни і що входить', hook: 'Що ти отримуєш за один манікюр', why: 'Цен в профиле нет, а без них многие не пишут.' },
+          { n: 2, goal: 'польза', title: 'Нігті після свят', hook: 'Після свят нігті ламаються. Що робити?', why: 'Тема под январь, мягко ведёт к записи.' },
+        ], comment: 'Начни с **идеи 1** и закрепи её.' }), created_at: minsAgo(25), updated_at: minsAgo(25) },
+        { id: 22, body: 'Идея 2. Нігті після свят', created_at: minsAgo(12), updated_at: minsAgo(12) },
+        { id: 23, body: bot({ kind: 'copy', idea_n: 2, topic: 'нігті після свят', slides: ['Після свят нігті ламаються. Що робити?', 'Чому так буває\nПрибирання, посуд, холод і сухе повітря від батарей.', 'Олійка щовечора\nКрапля на кутикулу і кілька секунд масажу.', 'Запишись на січень\nНапиши в директ «СІЧЕНЬ», і я надішлю вільні дати.'], caption: 'Після свят руки втомлені не менше за нас.\n\nЗбережи допис, щоб не загубити.', comment: 'Проверь, что в январе есть свободные даты.' }), created_at: minsAgo(5), updated_at: minsAgo(5) },
+      ],
     };
     this.next = 100;
     this.photo = [photoDataUrl('#ffc58a', '#f58aa5'), photoDataUrl('#8fa0ff', '#ffb38a')];
@@ -110,7 +121,8 @@ export class DemoGitHub {
     const i = this._issues.find((x) => x.number === n); if (!i) return;
     const t = i.labels[0];
     i.labels = [t, { name: this.cfg.statuses.working.label }]; i.updated_at = new Date().toISOString();
-    this._comments[n].push({ id: this.next++, body: bot({ kind: 'progress', stage: 'scout', since: new Date().toISOString(), text: 'Взял в работу. Ищу референсы в Canva.' }), created_at: i.updated_at, updated_at: i.updated_at });
+    const ideas = this.cfg.types.find((x) => x.label === t.name)?.key === 'ideas';
+    this._comments[n].push({ id: this.next++, body: bot({ kind: 'progress', stage: ideas ? 'ideas' : 'scout', since: new Date().toISOString(), text: ideas ? 'Смотрю профиль.' : 'Взял в работу. Ищу референсы в Canva.' }), created_at: i.updated_at, updated_at: i.updated_at });
   }
   async comment(n, body) {
     const c = { id: this.next++, body, created_at: new Date().toISOString(), updated_at: new Date().toISOString() };
