@@ -7,7 +7,9 @@ import { tr, cfgText, lang, locale, LANGS, setLang } from './i18n.js';
 const LS = { token: 'cs.token', repo: 'cs.repo', theme: 'cs.theme', avatar: 'cs.avatar', avatarSrc: 'cs.avatarSrc', avatarCrop: 'cs.avatarCrop', bg: 'cs.bg', bgPhoto: 'cs.bgPhoto' };
 const BOT = '<!-- content-studio:bot -->';
 const STEPS = ['scout', 'plan', 'build', 'review', 'deliver'];
-const STEP_RU = { scout: tr('ищет референсы в Canva'), plan: tr('раскладывает текст по слайдам'), photos_gen: tr('генерирует фото через Gemini'), build: tr('собирает дизайн в Canva'), review: tr('проверяет дизайн'), fix: tr('исправляет замечания ревьюера'), revise: tr('вносит твои правки'), deliver: tr('готовит превью'), ideas: tr('смотрит профиль и пишет') };
+const STEP_RU = { scout: tr('ищет референсы в Canva'), plan: tr('раскладывает текст по слайдам'), photos_gen: tr('генерирует фото через Gemini'), build: tr('собирает дизайн в Canva'), review: tr('проверяет дизайн'), fix: tr('исправляет замечания ревьюера'), revise: tr('вносит твои правки'), deliver: tr('готовит превью'), ideas: tr('смотрит топ-посты и пишет'), threads: tr('смотрит топ-посты и пишет') };
+const SOLO = ['ideas', 'threads']; // sections of a single stage: no progress dots, a request instead of a text
+const isSolo = (t) => SOLO.includes(t?.key);
 const ATTN = ['photos', 'question', 'review', 'error'];
 const S = { gh: null, cfg: null, issues: [], comments: new Map(), demo: false, timer: null, drafts: {} };
 
@@ -69,6 +71,7 @@ const ago = (iso) => {
   const hh = Math.round(m / 60); if (hh < 24) return tr('{n} ч назад', { n: hh });
   return new Date(iso).toLocaleDateString(locale(), { day: 'numeric', month: 'short' });
 };
+const arr = (x) => (Array.isArray(x) ? x : []);
 const plural = (k, a, b, c) => { const m10 = k % 10, m100 = k % 100; return m10 === 1 && m100 !== 11 ? a : m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14) ? b : c; };
 
 // ---------- data helpers ----------
@@ -184,7 +187,7 @@ async function tickNow() {
     }
   } catch { /* offline — try later */ } finally { ticking = false; }
 }
-const composerBusy = () => { const ta = document.querySelector('textarea'); return !!(ta && (ta.value || document.activeElement === ta)); };
+const composerBusy = () => !!document.querySelector('.dock textarea');
 
 // ---------- routing ----------
 function currentRoute() {
@@ -290,12 +293,12 @@ function liveCard(issue, count) {
   let sheet;
   if (issue) {
     const p = progressOf(issue.number);
-    const stage = p ? p.stage : (statusOf(issue) === 'queued' ? null : typeOf(issue)?.key === 'ideas' ? 'ideas' : 'scout');
+    const stage = p ? p.stage : (statusOf(issue) === 'queued' ? null : isSolo(typeOf(issue)) ? typeOf(issue).key : 'scout');
     const idx = stage ? Math.max(0, STEPS.indexOf(['fix', 'revise'].includes(stage) ? 'build' : stage)) : -1;
     sheet = h('div', { class: 'sheet' },
       h('div', { class: 'eyebrow' }, sun(), stage ? tr('АГЕНТ СЕЙЧАС') : tr('В ОЧЕРЕДИ')),
       h('p', { class: 'lead', style: 'margin-top:8px' }, stage ? STEP_RU[stage] : tr('скоро начнёт'), ': ', h('b', null, issue.title)),
-      typeOf(issue)?.key === 'ideas' ? null : h('div', { class: 'steps' }, STEPS.map((s, i) => h('i', { class: i < idx ? 'on' : i === idx ? 'now' : '' }))),
+      isSolo(typeOf(issue)) ? null : h('div', { class: 'steps' }, STEPS.map((s, i) => h('i', { class: i < idx ? 'on' : i === idx ? 'now' : '' }))),
       count > 1 ? h('div', { class: 'small muted mt-s' }, tr('и ещё {n} в очереди', { n: count - 1 })) : null);
   } else {
     sheet = h('div', { class: 'sheet' },
@@ -335,6 +338,15 @@ function renderSection(key) {
 }
 
 // ---------- new task ----------
+const eyeNote = (text) => h('span', { class: 'muted', style: 'text-transform:none;letter-spacing:0;font-weight:500' }, text);
+/** Big either/or buttons; they switch in place, so the rest of the form stays as it is. */
+function pickSeg(options, value, onPick, label) {
+  const btns = options.map((o) => h('button', { class: `opt ${o === value ? 'on' : ''}`, 'aria-pressed': String(o === value), onclick: () => {
+    onPick(o);
+    btns.forEach((b, i) => { b.classList.toggle('on', options[i] === o); b.setAttribute('aria-pressed', String(options[i] === o)); });
+  } }, cfgText(o)));
+  return h('div', { class: `seg ${options.length === 2 ? 'two' : ''}`, role: 'group', 'aria-label': label }, btns);
+}
 function renderNew(typeKey) {
   const t = S.cfg.types.find((x) => x.key === typeKey) || null;
   const d = S.drafts[typeKey || '_'] || (S.drafts[typeKey || '_'] = { date: defaultDate(), topic: '', text: '', notes: '', format: null, spanish: null, photosMode: null, photos: [], refs: [], refsText: '' });
@@ -350,7 +362,7 @@ function renderNew(typeKey) {
         h('div', { class: 'card pad-lg' }, h('div', { class: 'eyebrow' }, sun(), tr('ВЫБЕРИ РАЗДЕЛ')), h('div', { class: 'mt' }, typeSeg))));
     return;
   }
-  if (t.key === 'ideas') return renderNewIdeas(t, d, typeSeg);
+  if (isSolo(t)) return renderNewWriting(t, d, typeSeg);
   const field = (id) => t.fields.find((f) => f.id === id);
   const dropdown = (id, key) => {
     const f = field(id); if (!f) return null;
@@ -386,7 +398,7 @@ function renderNew(typeKey) {
   const refsText = h('textarea', { class: 'textarea sm', placeholder: refsField?.placeholder ? tr('Ссылка Canva или что нравится: {x}', { x: cfgText(refsField.placeholder) }) : '', oninput: (e) => { d.refsText = e.target.value; } });
   refsText.value = d.refsText;
   const refsCard = refsField ? h('div', { class: 'card pad-lg' },
-    h('div', { class: 'eyebrow' }, sun(), tr('РЕФЕРЕНСЫ'), h('span', { class: 'muted', style: 'text-transform:none;letter-spacing:0;font-weight:500' }, tr(' — если есть'))),
+    h('div', { class: 'eyebrow' }, sun(), tr('РЕФЕРЕНСЫ'), eyeNote(tr(' — если есть'))),
     h('p', { class: 'lead', style: 'margin:6px 0 14px' }, tr('Скинь дизайны, '), h('b', null, tr('в стиле которых')), tr(' хочешь оформление.')),
     photoPicker(d.refs, () => renderNew(typeKey)),
     h('div', { class: 'mt' }, refsText)) : null;
@@ -407,41 +419,47 @@ function renderNew(typeKey) {
       dropdown('spanish', 'spanish'),
       refsCard,
       h('div', { class: 'field' }, h('label', null, tr('Фото')), modeSeg, photosField?.description ? h('p', { class: 'small muted', style: 'margin:4px 4px 0' }, cfgText(photosField.description)) : null),
-      h('div', { class: 'card' }, h('div', { class: 'eyebrow mb' }, tr('ФАЙЛЫ ФОТО'), h('span', { class: 'muted', style: 'text-transform:none;letter-spacing:0;font-weight:500' }, tr(' — можно позже'))), photosBox),
+      h('div', { class: 'card' }, h('div', { class: 'eyebrow mb' }, tr('ФАЙЛЫ ФОТО'), eyeNote(tr(' — можно позже'))), photosBox),
       h('div', { class: 'card' }, h('div', { class: 'field' }, h('label', null, tr('Пожелания')), notes))),
     h('div', { class: 'dock' }, submit));
 }
 
-// ---------- ideas and texts ----------
-function renderNewIdeas(t, d, typeSeg) {
+// ---------- the writing sections: ideas and texts, threads ----------
+function renderNewWriting(t, d, typeSeg) {
   const field = (key) => t.fields.find((f) => f.key === key);
-  const known = [...new Set(studioIssues().filter((i) => typeOf(i) === t).map((i) => parseBody(i.body).profile).filter(Boolean))].slice(0, 6);
-  if (d.profile == null) d.profile = known[0] || '';
-  if (!d.language) d.language = field('language').options[field('language').default || 0];
-  const again = () => renderNewIdeas(t, d, typeSeg);
-  const profile = h('input', { class: 'input', placeholder: field('profile').placeholder || '@nick', 'aria-label': tr('Профиль'), autocapitalize: 'off', autocorrect: 'off', spellcheck: 'false', oninput: (e) => { d.profile = e.target.value; } });
-  profile.value = d.profile;
-  const ask = h('textarea', { class: 'textarea sm', placeholder: cfgText(field('ask').placeholder) || '', 'aria-label': tr('Что нужно'), oninput: (e) => { d.ask = e.target.value; } });
-  ask.value = d.ask || '';
+  const threads = t.key === 'threads';
+  const people = field('who').options;
+  if (!people.includes(d.who)) {
+    const last = studioIssues().filter((i) => isSolo(typeOf(i))).sort((a, b) => b.number - a.number).map((i) => parseBody(i.body).who).find((w) => people.includes(w));
+    d.who = last || people[field('who').default || 0];
+  }
+  const counts = field('count')?.options;
+  if (counts && !counts.includes(d.count)) d.count = counts[field('count').default || 0];
+  const again = () => renderNewWriting(t, d, typeSeg);
+  const area = (key, label, attrs) => {
+    const el = h('textarea', { class: 'textarea sm', 'aria-label': label, oninput: (e) => { d[key] = e.target.value; }, ...attrs });
+    el.value = d[key] || '';
+    return el;
+  };
   const submit = h('button', { class: 'btn grad block', onclick: () => submitNew(t, d, submit) }, icon('send'), tr('Отправить агенту'));
   mount(
     topbar(tr('Новая задача'), { back: '#/' }),
     h('div', { class: 'stack' },
       typeSeg,
       h('div', { class: 'card pad-lg' },
-        h('div', { class: 'eyebrow' }, sun(), tr('ПРОФИЛЬ')),
-        h('p', { class: 'lead', style: 'margin:6px 0 14px' }, tr('Агент запомнит его, и '), h('b', null, tr('в следующий раз скрины можно не слать')), '.'),
-        profile,
-        known.length > 1 ? h('div', { class: 'row mt-s', style: 'gap:8px;flex-wrap:wrap' }, known.map((k) => h('button', { class: 'chip', style: 'border:0;cursor:pointer', onclick: () => { d.profile = k; again(); } }, k))) : null),
+        h('div', { class: 'eyebrow' }, sun(), tr('ДЛЯ КОГО')),
+        h('div', { class: 'mt-s' }, pickSeg(people, d.who, (o) => { d.who = o; }, tr('ДЛЯ КОГО')))),
       h('div', { class: 'card pad-lg' },
-        h('div', { class: 'eyebrow' }, sun(), tr('СКРИНЫ ПРОФИЛЯ')),
-        h('p', { class: 'lead', style: 'margin:6px 0 14px' }, tr('Шапка, сетка и 1–2 поста. Чужие данные и переписки лучше закрыть.')),
-        photoPicker(d.photos, again)),
+        h('div', { class: 'eyebrow' }, tr('О ЧЁМ'), eyeNote(tr(' — если есть'))),
+        h('div', { class: 'mt-s' }, area('ask', tr('О ЧЁМ'), { placeholder: threads ? tr('Тема, что случилось или ссылка на тред, который понравился') : tr('Тема, что случилось или что хочешь продать'), style: 'min-height:92px' })),
+        field('search') ? [h('div', { class: 'eyebrow mt' }, tr('ЧТО ИСКАТЬ'), eyeNote(tr(' — если есть'))),
+          h('div', { class: 'mt-s' }, area('search', tr('ЧТО ИСКАТЬ'), { placeholder: cfgText(field('search').placeholder) || '', rows: 1, style: 'min-height:58px', 'aria-describedby': 'search-hint' })),
+          h('p', { class: 'small muted', id: 'search-hint', style: 'margin:8px 4px 0' }, tr('Слова, темы или хештеги через запятую. Если оставить пустым, агент возьмёт слова из её темы.'))] : null),
+      counts ? h('div', { class: 'field' }, h('label', null, tr('СКОЛЬКО')), pickSeg(counts, d.count, (o) => { d.count = o; }, tr('СКОЛЬКО'))) : null,
       h('div', { class: 'card pad-lg' },
-        h('div', { class: 'eyebrow' }, tr('ЧТО НУЖНО'), h('span', { class: 'muted', style: 'text-transform:none;letter-spacing:0;font-weight:500' }, tr(' — если есть'))),
-        h('div', { class: 'mt-s' }, ask)),
-      h('div', { class: 'field' }, h('label', null, cfgText(field('language').label)),
-        h('div', { class: 'seg two' }, field('language').options.map((o) => h('button', { class: `opt ${d.language === o ? 'on' : ''}`, onclick: () => { d.language = o; again(); } }, cfgText(o)))))),
+        h('div', { class: 'eyebrow' }, tr('СКРИНЫ'), eyeNote(tr(' — если есть'))),
+        h('p', { class: 'small muted', style: 'margin:6px 0 12px' }, threads ? tr('Треды, которые зашли. Агент разберёт, за счёт чего.') : tr('Посты, которые зашли. Агент разберёт, за счёт чего.')),
+        photoPicker(d.photos, again))),
     h('div', { class: 'dock' }, submit));
 }
 
@@ -450,11 +468,10 @@ const canAsk = (issue) => {
   return statusOf(issue) === 'review' && cs.length > 0 && isBot(cs[cs.length - 1].body);
 };
 const boxStyle = 'padding:16px;border-radius:24px';
-const copyBtn = (text, label = tr('Скопировать')) => h('button', { class: 'btn soft block mt-s', style: 'min-height:48px;font-size:16px', onclick: () => copy(text) }, icon('copy'), label);
+const copyBtn = (text, label = tr('Скопировать'), { cls = 'soft', aria, onCopy } = {}) => h('button', { class: `btn ${cls} block mt-s`, style: 'min-height:48px;font-size:16px', 'aria-label': aria, onclick: async () => { if (await copy(text) && onCopy) onCopy(); } }, icon('copy'), label);
 
+const quoted = (x) => (/^[«"“]/.test(x) ? x : `«${x}»`);
 function ideasCard(d, issue, when) {
-  const p = d.profile;
-  const list = (title, items) => (items && items.length ? h('div', { class: 'mt' }, h('div', { class: 'label' }, title), h('ul', { class: 'issue-list' }, items.map((x) => h('li', null, rich(x))))) : null);
   const active = canAsk(issue);
   const pick = (x) => async (e) => {
     const btn = e.currentTarget;
@@ -463,27 +480,32 @@ function ideasCard(d, issue, when) {
     try { await send(issue.number, `Идея ${x.n}. ${x.title}`); } catch { route(); }
   };
   return h('div', { class: 'stack' },
-    p ? h('div', { class: 'card pad-lg' },
-      h('div', { class: 'eyebrow' }, sun(), tr('ВЗГЛЯД НОВОГО ЧЕЛОВЕКА')),
-      p.who ? h('p', { class: 'lead' }, h('b', null, p.who)) : null,
-      list(tr('Понятно сразу'), p.clear),
-      list(tr('Чего не хватает'), p.unclear),
-      p.bio ? h('div', { class: 'card mt', style: boxStyle }, h('div', { class: 'label' }, tr('Новая шапка')), h('div', { class: 'pre mt-s' }, p.bio), copyBtn(p.bio)) : null) : null,
+    trendsCard(d),
     h('div', { class: 'card pad-lg' },
-      h('div', { class: 'eyebrow' }, sun(), tr('ИДЕИ')),
+      h('div', { class: 'eyebrow' }, sun(), [tr('ИДЕИ'), d.name].filter(Boolean).join(' · ')),
       d.comment ? h('p', { class: 'lead pre' }, rich(d.comment)) : null,
-      h('div', { class: 'stack mt' }, d.ideas.map((x) => h('div', { class: 'card', style: boxStyle },
-        h('div', { class: 'row', style: 'align-items:flex-start' },
-          h('div', { class: 'grow task-title', style: 'font-size:18px' }, `${x.n}. ${x.title}`),
+      arr(d.ideas).length ? null : h('p', { class: 'muted', style: 'margin:8px 0 0' }, tr('Здесь пока пусто.')),
+      h('div', { class: 'stack mt' }, arr(d.ideas).map((x) => h('div', { class: 'card idea', style: boxStyle },
+        h('div', { class: 'thread-top' },
+          h('span', { class: 'small muted name' }, h('b', null, String(x.n)), ` · ${x.title}`),
           x.goal ? h('span', { class: 'chip' }, cfgText(x.goal)) : null),
-        x.hook ? h('p', { class: 'lead', style: 'margin-top:8px' }, h('b', null, `«${x.hook}»`)) : null,
-        x.why ? h('p', { class: 'small muted', style: 'margin:8px 0 0' }, x.why) : null,
-        active ? h('button', { class: 'btn soft block mt-s pick-idea', style: 'min-height:48px;font-size:16px', onclick: pick(x) }, tr('Написать текст')) : null))),
+        x.hook ? h('div', { class: 'thread-text pre' }, quoted(x.hook)) : null,
+        x.about ? h('p', { class: 'idea-about' }, x.about) : null,
+        x.why || x.source ? h('div', { class: 'thread-meta small muted' },
+          x.why ? h('div', null, h('b', null, tr('Почему зайдёт: ')), x.why) : null,
+          x.source ? h('div', null, sourceLink(x.source)) : null) : null,
+        active ? h('button', { class: 'btn soft block mt-s pick-idea', style: 'min-height:48px;font-size:16px', 'aria-label': `${tr('Написать текст')}: ${x.title}`, onclick: pick(x) }, tr('Написать текст')) : null))),
       when));
 }
 
 function textCard(d, issue, when) {
-  const slides = d.slides.map((s, i) => `Слайд ${i + 1}\n${s}`).join('\n\n');
+  const format = String(d.format || '');
+  const list = arr(d.slides);
+  const single = list.length === 1;
+  const spoken = /рилс/i.test(format);
+  const unit = /сторис/i.test(format) ? 'Сторіс' : 'Слайд'; // the label the design form expects
+  const slides = single ? list[0] : list.map((s, i) => (spoken ? s : `${unit} ${i + 1}\n${s}`)).join('\n\n');
+  const label = (i) => `${spoken ? tr('Фраза') : unit === 'Сторіс' ? tr('Сторис') : tr('Слайд')} ${i + 1}`;
   const choice = h('div', { class: 'hidden mt-s' }, h('div', { class: 'label' }, tr('Для кого дизайн?')),
     h('div', { class: 'seg two mt-s' }, S.cfg.types.filter((x) => x.fields.some((f) => f.key === 'text')).map((x) => h('button', { class: 'opt', onclick: () => {
       const old = S.drafts[x.key];
@@ -493,14 +515,105 @@ function textCard(d, issue, when) {
       toast(tr('Текст перенесён. Проверь и отправь'));
     } }, cfgText(x.label)))));
   return h('div', { class: 'card pad-lg' },
-    h('div', { class: 'eyebrow' }, sun(), tr('ТЕКСТ'), d.idea_n ? ` · ${tr('идея')} ${d.idea_n}` : ''),
-    d.comment ? h('p', { class: 'lead pre' }, rich(d.comment)) : null,
-    h('div', { class: 'stack mt' }, d.slides.map((s, i) => h('div', { class: 'card', style: boxStyle }, h('div', { class: 'label' }, `${tr('Слайд')} ${i + 1}`), h('div', { class: 'pre mt-s' }, s)))),
-    copyBtn(slides, tr('Скопировать слайды')),
-    d.caption ? h('div', { class: 'card mt', style: boxStyle }, h('div', { class: 'label' }, tr('Подпись к посту')), h('div', { class: 'pre mt-s' }, d.caption), copyBtn(d.caption)) : null,
-    h('button', { class: 'btn grad block mt', onclick: () => { choice.classList.toggle('hidden'); if (!choice.classList.contains('hidden')) choice.scrollIntoView({ block: 'center', behavior: 'smooth' }); } }, tr('Сделать дизайн')),
+    h('div', { class: 'thread-top' },
+      h('div', { class: 'eyebrow name' }, sun(), [tr('ТЕКСТ'), d.name, d.idea_n ? `${tr('идея')} ${d.idea_n}` : ''].filter(Boolean).join(' · ')),
+      format ? h('span', { class: 'chip' }, cfgText(format)) : null),
+    d.comment ? h('div', { class: 'notice' }, h('b', null, tr('Сверь перед публикацией: ')), rich(d.comment)) : null,
+    h('div', { class: 'stack mt' }, list.map((s, i) => h('div', { class: 'card', style: boxStyle }, single ? null : h('div', { class: 'label' }, label(i)), h('div', { class: `pre ${single ? '' : 'mt-s'}` }, withFills(s))))),
+    list.length ? copyBtn(slides, single || spoken || unit === 'Сторіс' ? tr('Скопировать текст') : tr('Скопировать слайды')) : h('p', { class: 'muted', style: 'margin:8px 0 0' }, tr('Здесь пока пусто.')),
+    d.caption ? h('div', { class: 'card mt', style: boxStyle }, h('div', { class: 'label' }, tr('Подпись к посту')), h('div', { class: 'pre mt-s' }, withFills(d.caption)), copyBtn(d.caption)) : null,
+    !list.length || spoken || /телеграм/i.test(format) ? null : h('button', { class: 'btn grad block mt', onclick: () => { choice.classList.toggle('hidden'); if (!choice.classList.contains('hidden')) choice.scrollIntoView({ block: 'center', behavior: 'smooth' }); } }, tr('Сделать дизайн')),
     choice,
     when);
+}
+
+// ---------- threads ----------
+/** The official link that opens the Threads composer with the text; the person publishes it. */
+function threadsIntent(text, topic) {
+  const whole = (s) => String(s || '').replace(/\p{Surrogate}/gu, ''); // half an emoji would break encodeURIComponent
+  const tag = [...whole(topic).replace(/[\s.&#]+/g, ' ').trim()].slice(0, 50).join('').trim();
+  return `https://www.threads.com/intent/post?text=${encodeURIComponent(whole(text))}${tag ? `&tag=${encodeURIComponent(tag)}` : ''}`;
+}
+
+const safeUrl = (u) => (/^https:\/\//i.test(u || '') ? u : null);
+function sourceLink(s) {
+  if (!s) return null;
+  const num = (sign, x) => (Number.isFinite(x) ? `${sign} ${x.toLocaleString(locale())}` : null);
+  const nick = s.nick ? `@${String(s.nick).replace(/^@/, '')}` : '';
+  const text = [num('♥', s.likes), num('💬', s.replies)].filter(Boolean).join(' · ') || nick || tr('пример');
+  if (!/^https:\/\/(www\.)?(threads\.(com|net)|example\.com)\//i.test(s.url || '')) return h('span', { class: 'chip' }, text);
+  return h('a', { class: 'chip source', href: s.url, target: '_blank', rel: 'noopener', 'aria-label': `${tr('Открыть пример')}${nick && nick !== text ? ` ${nick}` : ''}: ${text}` }, text, icon('ext'));
+}
+
+const FILL = /(\[[^[\]\n]+\])/; // [a place for your own word]
+const withFills = (text) => text.split(FILL).map((x) => (FILL.test(x) ? h('mark', { class: 'fill' }, x) : x));
+const partsOf = (p) => [].concat(p.parts ?? []).filter((x) => typeof x === 'string' && x.trim());
+
+function threadCard(p, i, issue, active, commentId) {
+  const n = p.n ?? i + 1;
+  const parts = partsOf(p);
+  const chain = parts.length > 1;
+  const key = `cs.taken:${S.gh.repo || 'demo'}:${issue.number}:${commentId}:${n}`; // which threads are already used, on this device
+  const taken = (on) => {
+    card.classList.toggle('taken', on);
+    try { if (on) localStorage.setItem(key, '1'); else localStorage.removeItem(key); } catch { /* stays until the page is reloaded */ }
+  };
+  const body = (text) => h('div', { class: 'thread-text pre' }, withFills(text));
+  const copyPart = (text, k) => copyBtn(text, undefined, { cls: 'grad', onCopy: () => taken(true), aria: chain ? tr('Скопировать тред {n}, часть {k}', { n, k: k + 1 }) : tr('Скопировать тред {n}', { n }) });
+  const facts = [p.when && [tr('Когда: '), p.when], p.topic && [tr('Тема: '), p.topic]].filter(Boolean);
+  const hints = [parts.some((x) => FILL.test(x)) && tr('Замени слова в [скобках] своими.'), chain && tr('Первую часть опубликуй, остальные добавь ответами по порядку.')].filter(Boolean);
+  const card = h('article', { class: 'card pad-lg thread', 'aria-label': `${tr('Тред')} ${n}` },
+    h('div', { class: 'thread-top' },
+      h('span', { class: 'small muted name' }, h('b', null, String(n)), p.title ? ` · ${p.title}` : ''),
+      p.kind ? h('span', { class: 'chip' }, cfgText(p.kind)) : null,
+      p.lang === 'en' ? h('span', { class: 'chip', title: tr('на английском') }, 'EN') : null,
+      h('button', { class: 'chip s-done taken-mark', 'aria-label': tr('Взято. Снять отметку'), onclick: () => taken(false) }, icon('check'), tr('взято'), h('span', { 'aria-hidden': 'true' }, '×'))),
+    chain ? parts.map((x, k) => h('div', { class: 'thread-part' }, h('div', { class: 'label' }, `${k + 1}/${parts.length}`), body(x), copyPart(x, k))) : parts.map(body),
+    p.visual ? h('div', { class: 'photo-note' }, h('b', null, tr('Фото или видео: ')), p.visual) : null,
+    h('div', { class: 'thread-meta small muted' },
+      facts.length ? h('div', null, facts.map(([k, v], j) => [j ? ' · ' : '', h('b', null, k), v])) : null,
+      p.why ? h('div', null, h('b', null, tr('Почему зайдёт: ')), p.why) : null,
+      p.source ? h('div', null, sourceLink(p.source)) : null),
+    p.check ? h('div', { class: 'notice' }, h('b', null, tr('Сверь перед публикацией: ')), p.check) : null,
+    hints.map((x) => h('div', { class: 'small muted mt-s' }, x)),
+    parts.length === 1 ? copyPart(parts[0], 0) : null,
+    h('div', { class: 'thread-btns' },
+      parts.length ? h('a', { class: 'btn soft', href: threadsIntent(parts[0], p.topic), target: '_blank', rel: 'noopener', onclick: () => { taken(true); if (FILL.test(parts[0])) toast(tr('Не забудь заменить слова в [скобках]'), 5000); } }, tr('Открыть в Threads'), icon('ext')) : null,
+      active ? h('button', { class: 'btn ghost', 'aria-label': tr('Поправить тред {n}', { n }), onclick: () => openComposer(issue, 'threads', `Тред ${n}: `) }, tr('Поправить')) : null));
+  try { card.classList.toggle('taken', !!localStorage.getItem(key)); } catch { /* storage is blocked */ }
+  return card;
+}
+
+/** What the agent saw before writing: numbers and the openings people answer now, with links to examples. */
+function trendsCard(d) {
+  const seen = d.seen || {};
+  const trends = arr(d.trends).filter((x) => x && (x.title || x.what));
+  const count = [
+    Number.isFinite(seen.posts) && `${tr('просмотрено')} ${seen.posts} ${plural(seen.posts, tr('пост'), tr('поста'), tr('постов'))}`,
+    Number.isFinite(seen.fresh) && `${tr('свежих')} ${seen.fresh}${Number.isFinite(seen.days) ? ` ${tr('за')} ${seen.days} ${plural(seen.days, tr('день'), tr('дня'), tr('дней'))}` : ''}`,
+  ].filter(Boolean).join(', ');
+  if (!count && !seen.note && !trends.length) return null;
+  return h('div', { class: 'card pad-lg' },
+    h('div', { class: 'eyebrow' }, sun(), tr('ЧТО СЕЙЧАС ЗАХОДИТ')),
+    count ? h('p', { class: 'small muted', style: 'margin:8px 0 0' }, count) : null,
+    seen.note ? h('p', { class: 'small muted', style: 'margin:4px 0 0' }, seen.note) : null,
+    trends.length ? h('div', { class: 'trends' }, trends.map((x) => h('details', null,
+      h('summary', null, h('span', null, x.title || x.what), icon('down')),
+      x.title && x.what ? h('p', { class: 'muted' }, x.what) : null,
+      arr(x.sources).length ? h('div', { class: 'sources' }, arr(x.sources).map(sourceLink)) : null))) : null);
+}
+
+function threadsCard(d, issue, when, commentId) {
+  const posts = arr(d.posts).filter(Boolean);
+  const active = canAsk(issue);
+  const texts = posts.flatMap(partsOf);
+  return h('div', { class: 'stack' },
+    trendsCard(d),
+    d.comment ? h('div', { class: 'card pad-lg' }, h('div', { class: 'eyebrow' }, sun(), [tr('ТРЕДЫ'), d.name].filter(Boolean).join(' · ')), h('p', { class: 'lead pre' }, rich(d.comment))) : null,
+    posts.map((p, i) => threadCard(p, i, issue, active, commentId)),
+    h('div', { class: 'card' },
+      texts.length > 1 ? copyBtn(texts.join('\n\n'), tr('Скопировать все')) : posts.length ? null : h('p', { class: 'muted', style: 'margin:0' }, tr('Здесь пока пусто.')),
+      when));
 }
 
 function photoPicker(list, onChange) {
@@ -515,21 +628,21 @@ function photoPicker(list, onChange) {
 }
 
 async function submitNew(t, d, btn) {
-  const ideas = t.key === 'ideas';
-  if (ideas && !(d.profile || '').trim()) return toast(tr('Напиши ник или название профиля'));
-  if (!ideas && !d.text.trim()) return toast(tr('Вставь текст'));
-  if (!ideas && !/^\d{1,2}\.\d{1,2}$/.test(d.date.trim())) return toast(tr('Дата в виде ДД.ММ, например 24.12'));
+  const solo = isSolo(t);
+  if (!solo && !d.text.trim()) return toast(tr('Вставь текст'));
+  if (!solo && !/^\d{1,2}\.\d{1,2}$/.test(d.date.trim())) return toast(tr('Дата в виде ДД.ММ, например 24.12'));
   btn.disabled = true;
   btn.replaceChildren(h('span', { class: 'spinner' }), d.photos.length || d.refs.length ? tr('Загружаю картинки…') : tr('Отправляю…'));
   try {
     const links = await uploadPhotos(d.photos);
     const refLinks = t.fields.some((f) => f.key === 'refs') ? await uploadPhotos(d.refs, 'ref-') : [];
     const L = S.cfg.fieldLabels;
-    const val = { date: d.date.trim(), topic: d.topic.trim(), format: d.format, text: d.text.replace(/\s+$/, ''), spanish: d.spanish, refs: [d.refsText.trim(), refLinks.map((u, i) => `![Референс ${i + 1}](${u})`).join('\n')].filter(Boolean).join('\n\n'), photosMode: d.photosMode, photos: links.map((u, i) => `![Фото ${i + 1}](${u})`).join('\n'), notes: d.notes.trim(), profile: (d.profile || '').trim(), ask: (d.ask || '').trim(), language: d.language };
+    const val = { date: d.date.trim(), topic: d.topic.trim(), format: d.format, text: d.text.replace(/\s+$/, ''), spanish: d.spanish, refs: [d.refsText.trim(), refLinks.map((u, i) => `![Референс ${i + 1}](${u})`).join('\n')].filter(Boolean).join('\n\n'), photosMode: d.photosMode, photos: links.map((u, i) => `![Фото ${i + 1}](${u})`).join('\n'), notes: d.notes.trim(), ask: (d.ask || '').trim(), who: d.who, search: (d.search || '').trim(), count: d.count };
     const order = t.fields.filter((f) => f.type !== 'markdown').map((f) => f.key);
     // the runner answers in the language of the app (runner/lib/i18n.mjs reads this marker)
     const body = `<!-- content-studio:lang:${lang} -->\n\n` + order.map((k) => `### ${L[k]}\n\n${val[k] || '_No response_'}`).join('\n\n');
-    const title = ideas ? `${t.titlePrefix}${val.profile}` : `${t.titlePrefix}${val.date}${val.topic ? ' · ' + val.topic : ''}`;
+    const [name, about] = solo ? [val.who, shortTopic(val.ask)] : [val.date, val.topic];
+    const title = `${t.titlePrefix}${name}${about ? ' · ' + about : ''}`;
     const issue = await S.gh.createIssue(title, body, [t.label]);
     delete S.drafts[t.key];
     S.issues.unshift(issue);
@@ -540,6 +653,16 @@ async function submitNew(t, d, btn) {
     btn.replaceChildren(icon('send'), tr('Отправить агенту'));
     toast(tr('Не вышло: {e}', { e: e.message }), 5000);
   }
+}
+
+/** The beginning of a request for the task name: one line, no links, 40 characters at most. */
+function shortTopic(text) {
+  const s = text.replace(/https?:\/\/\S+/g, ' ').replace(/\s+/g, ' ').trim();
+  const chars = [...s];
+  if (chars.length <= 40) return s;
+  const cut = chars.slice(0, 39).join('');
+  const space = cut.lastIndexOf(' ');
+  return `${(space > 20 ? cut.slice(0, space) : cut).replace(/[\s,.;:–—-]+$/, '')}…`;
 }
 
 async function uploadPhotos(files, prefix = '') {
@@ -580,13 +703,14 @@ function renderTask(n) {
     st === 'working' || st === 'queued'
       ? h('div', null,
         h('p', { class: 'lead' }, tr('Агент '), h('b', null, progress ? STEP_RU[progress.stage] || progress.stage : tr('скоро начнёт')), progress && progress.since ? ` · ${ago(progress.since)}` : ''),
-        t?.key === 'ideas' ? null : h('div', { class: 'steps' }, STEPS.map((s, i) => { const idx = progress ? STEPS.indexOf(['fix', 'revise'].includes(progress.stage) ? 'build' : progress.stage === 'photos_gen' ? 'plan' : progress.stage) : -1; return h('i', { class: i < idx ? 'on' : i === idx ? 'now' : '' }); })))
+        isSolo(t) ? h('p', { class: 'small muted', style: 'margin:8px 0 0' }, tr('Новая пачка занимает 4–6 минут, правка меньше минуты.')) : h('div', { class: 'steps' }, STEPS.map((s, i) => { const idx = progress ? STEPS.indexOf(['fix', 'revise'].includes(progress.stage) ? 'build' : progress.stage === 'photos_gen' ? 'plan' : progress.stage) : -1; return h('i', { class: i < idx ? 'on' : i === idx ? 'now' : '' }); })))
       : null,
-    delivery && delivery.design ? h('a', { class: 'btn grad block mt', href: delivery.design.edit_url || delivery.design.view_url, target: '_blank', rel: 'noopener' }, tr('Открыть в Canva'), icon('ext')) : null);
+    delivery && safeUrl(delivery.design?.edit_url || delivery.design?.view_url) ? h('a', { class: 'btn grad block mt', href: delivery.design.edit_url || delivery.design.view_url, target: '_blank', rel: 'noopener' }, tr('Открыть в Canva'), icon('ext')) : null);
 
   const yourText = h('div', { class: 'card' },
-    h('details', { class: 'more' }, h('summary', null, form.profile ? `${tr('Твой запрос')} · ${form.profile}` : `${tr('Твой текст')} · ${form.date || ''}${form.photosMode ? ' · ' + cfgText(form.photosMode).split(' — ')[0] : ''}`),
-      h('div', { class: 'pre mt', style: 'font-size:16px' }, form.text || form.ask || ''),
+    h('details', { class: 'more' }, h('summary', null, isSolo(t) ? [tr('Твой запрос'), form.who].filter(Boolean).join(' · ') : `${tr('Твой текст')} · ${form.date || ''}${form.photosMode ? ' · ' + cfgText(form.photosMode).split(' — ')[0] : ''}`),
+      h('div', { class: 'pre mt', style: 'font-size:16px' }, form.text || form.ask || (isSolo(t) ? tr('Без темы: агент выбирает сам.') : '')),
+      form.search ? h('p', { class: 'lead small pre' }, h('b', null, tr('Искать: ')), form.search) : null,
       form.notes ? h('p', { class: 'lead small' }, h('b', null, tr('Пожелания: ')), form.notes) : null,
       form.refs ? h('div', null, h('p', { class: 'lead small' }, h('b', null, tr('Референсы: ')), form.refs.replace(/!\[[^\]]*\]\([^)]*\)/g, '').trim()), photosOf(form.refs, tr('Референс'))) : null,
       photosOf(form.photos || '')));
@@ -627,7 +751,7 @@ function remoteImg(u, num, gallery, idx) {
   };
   if (ref) S.gh.fileUrl(ref.path, ref.branch).then(put).catch(() => box.append(h('span', { class: 'small muted', style: 'padding:8px' }, tr('нет доступа'))));
   else if (S.demo) put(u);
-  else box.append(h('a', { href: u, target: '_blank', rel: 'noopener', class: 'small', style: 'padding:10px;display:block' }, tr('фото в GitHub')));
+  else if (safeUrl(u)) box.append(h('a', { href: u, target: '_blank', rel: 'noopener', class: 'small', style: 'padding:10px;display:block' }, tr('фото в GitHub')));
   return box;
 }
 
@@ -643,8 +767,11 @@ function botCard(c, issue) {
   const when = h('div', { class: 'small muted mt' }, ago(c.updated_at || c.created_at));
   if (!d) return h('div', { class: 'card' }, h('div', { class: 'pre' }, stripMd(c.body)), when);
   switch (d.kind) {
-    case 'progress':
-      return h('div', { class: 'card' }, h('div', { class: 'eyebrow' }, sun(), tr('АГЕНТ')), h('p', { class: 'lead' }, rich(d.text || tr('Взял в работу.'))), when);
+    case 'progress': {
+      if (statusOf(issue) !== 'working' || progressOf(issue.number)?.since !== d.since) return null; // a finished step says nothing
+      const step = (String(d.text || '').match(/^Сейчас: \*\*(.+?)(…?)\*\*\.?$/) || []).slice(1); // the runner writes it in Russian
+      return h('div', { class: 'card' }, h('div', { class: 'eyebrow' }, sun(), tr('АГЕНТ')), h('p', { class: 'lead' }, step.length ? [tr('Сейчас: '), h('b', null, tr(step[0]) + step[1])] : rich(d.text || tr('Взял в работу.'))), when);
+    }
     case 'plan':
       return h('div', { class: 'card pad-lg' },
         h('div', { class: 'eyebrow' }, sun(), tr('ПЛАН')),
@@ -666,6 +793,8 @@ function botCard(c, issue) {
       return ideasCard(d, issue, when);
     case 'copy':
       return textCard(d, issue, when);
+    case 'threads':
+      return threadsCard(d, issue, when, c.id);
     case 'question':
       return h('div', { class: 'card pad-lg' }, h('div', { class: 'eyebrow' }, sun(), tr('ВОПРОС')), h('p', { class: 'lead pre' }, h('b', null, d.question)), d.comment ? h('p', { class: 'lead small pre' }, rich(d.comment)) : null, when);
     case 'delivery': {
@@ -693,7 +822,7 @@ function botCard(c, issue) {
         d.blockers && d.blockers.length ? h('div', { class: 'mt' }, h('div', { class: 'label' }, tr('⚠️ Ревьюер ещё видит')), h('ul', { class: 'issue-list' }, d.blockers.map((x) => h('li', null, x)))) : null,
         d.minor && d.minor.length ? h('details', { class: 'more mt' }, h('summary', null, tr('Мелкие замечания ({n})', { n: d.minor.length })), h('ul', { class: 'issue-list' }, d.minor.map((x) => h('li', null, x)))) : null,
         d.rule_suggestions ? h('div', { class: 'card mt', style: 'padding:16px;border-radius:22px' }, h('div', { class: 'label' }, tr('📌 Новое правило?')), h('div', { class: 'pre small mt-s' }, d.rule_suggestions)) : null,
-        d.design ? h('a', { class: 'btn soft block mt', href: d.design.edit_url || d.design.view_url, target: '_blank', rel: 'noopener' }, tr('Открыть в Canva'), icon('ext')) : null,
+        safeUrl(d.design?.edit_url || d.design?.view_url) ? h('a', { class: 'btn soft block mt', href: d.design.edit_url || d.design.view_url, target: '_blank', rel: 'noopener' }, tr('Открыть в Canva'), icon('ext')) : null,
         when);
     }
     case 'error':
@@ -986,7 +1115,7 @@ function openLightbox(items, startIdx = 0) {
   show(idx);
 }
 async function copy(text) {
-  try { await navigator.clipboard.writeText(text); toast(tr('Скопировано')); } catch { toast(tr('Не удалось скопировать')); }
+  try { await navigator.clipboard.writeText(text); toast(tr('Скопировано')); return true; } catch { toast(tr('Не удалось скопировать')); return false; }
 }
 
 function dockFor(issue, st) {
@@ -1005,14 +1134,20 @@ function dockFor(issue, st) {
     const isOk = st === 'review' && /^(ок|ok|окей|готово|принято|прийнято|супер|усе ок|все ок)[!.\s]*$/i.test(txt);
     return h('div', { class: 'dock' },
       h('button', { class: 'btn soft', disabled: true }, h('span', { class: 'spinner dark' }), isOk ? tr('Принято · закрываю…') : tr('Отправлено · жду агента…')),
-      isOk ? null : h('button', { class: 'btn ghost', style: 'flex:none', onclick: () => open(st === 'photos' ? 'photos' : st === 'question' ? 'answer' : 'edits') }, tr('Дополнить')));
+      isOk ? null : h('button', { class: 'btn ghost', style: 'flex:none', onclick: () => open(st === 'photos' ? 'photos' : st === 'question' ? 'answer' : typeOf(issue)?.key === 'threads' ? 'threads' : 'edits') }, tr('Дополнить')));
   }
-  const sendOnce = (text) => async (e) => {
+  const sendOnce = (text, busy = tr('Отправляю…')) => async (e) => {
     const btn = e.currentTarget;
     btn.disabled = true;
-    btn.replaceChildren(h('span', { class: 'spinner' }), tr('Отправляю…'));
+    btn.replaceChildren(h('span', { class: 'spinner' }), busy);
     try { await send(n, text); } catch { btn.disabled = false; route(); }
   };
+  if (st === 'review' && typeOf(issue)?.key === 'threads') {
+    return h('div', { class: 'dock three' },
+      h('button', { class: 'btn grad', onclick: sendOnce('Дай ещё', '') }, tr('Ещё')),
+      h('button', { class: 'btn soft', onclick: () => open('threads') }, tr('Поправить')),
+      h('button', { class: 'btn ghost', onclick: () => confirmSend(n, 'ок', tr('Закрыть задачу? Треды останутся здесь.')) }, tr('Закрыть')));
+  }
   if (st === 'review' && typeOf(issue)?.key === 'ideas') {
     const isText = (botData(last?.body) || {}).kind === 'copy';
     return h('div', { class: 'dock' },
@@ -1026,16 +1161,24 @@ function dockFor(issue, st) {
   return null;
 }
 
-function openComposer(issue, mode) {
+function openComposer(issue, mode, text = '') {
   const n = issue.number;
+  const opened = document.querySelector('.dock textarea');
+  if (text && opened) { // the sheet is already open with something typed: add the next thread below
+    const old = opened.value.trimEnd();
+    opened.value = !old || /^Тред \d+:$/.test(old) ? text : `${old}\n${text}`;
+    opened.focus();
+    return opened.setSelectionRange(opened.value.length, opened.value.length);
+  }
   const photos = [];
-  const title = { edits: tr('Что поправить?'), photos: tr('Фото по порядку'), answer: tr('Твой ответ'), ideas: tr('Что придумать?') }[mode];
-  const ta = h('textarea', { class: 'textarea sm', placeholder: mode === 'ideas' ? tr('Попроси другие идеи, напиши свою тему или добавь скрины') : mode === 'photos' ? (typeOf(issue)?.fields.find((f) => f.id === 'photos_mode')?.options?.includes(S.cfg.photoModes.generate) ? tr('Можно без текста. Или: «без фото на 3», «сгенерируй сам»') : tr('Можно частями. Или напиши: «другой промпт на 3»')) : tr('Пиши обычным текстом…') });
+  const title = { edits: tr('Что поправить?'), photos: tr('Фото по порядку'), answer: tr('Твой ответ'), ideas: tr('Что придумать?'), threads: tr('Что поправить?') }[mode];
+  const ta = h('textarea', { class: 'textarea sm', 'aria-label': title, placeholder: mode === 'ideas' ? tr('Попроси другие идеи, напиши свою тему или добавь скрины') : mode === 'threads' ? tr('Напиши, что изменить, дай свою тему или добавь скрины') : mode === 'photos' ? (typeOf(issue)?.fields.find((f) => f.id === 'photos_mode')?.options?.includes(S.cfg.photoModes.generate) ? tr('Можно без текста. Или: «без фото на 3», «сгенерируй сам»') : tr('Можно частями. Или напиши: «другой промпт на 3»')) : tr('Пиши обычным текстом…') });
+  ta.value = text;
   const box = h('div');
   const redraw = () => box.replaceChildren(photoPicker(photos, redraw));
   redraw();
   const btn = h('button', { class: 'btn grad block mt', onclick: async () => {
-    if (!ta.value.trim() && !photos.length) return toast(tr('Напиши текст или добавь фото'));
+    if ((!ta.value.trim() || /^Тред \d+:$/.test(ta.value.trim())) && !photos.length) return toast(tr('Напиши текст или добавь фото'));
     btn.disabled = true; btn.replaceChildren(h('span', { class: 'spinner' }), photos.length ? tr('Загружаю фото…') : tr('Отправляю…'));
     try {
       const links = await uploadPhotos(photos);
@@ -1050,6 +1193,7 @@ function openComposer(issue, mode) {
   document.querySelectorAll('.dock').forEach((d) => d.remove());
   $app().append(sheet);
   ta.focus();
+  ta.setSelectionRange(ta.value.length, ta.value.length);
 }
 
 async function confirmSend(n, text, q) { if (confirm(q)) await send(n, text); }

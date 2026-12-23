@@ -4,7 +4,7 @@ const DEMO_BOT = '<!-- content-studio:bot -->';
 const bot = (data, text = '') => `${DEMO_BOT}\n<!-- content-studio:data:${enc(data)} -->\n${text}`;
 const minsAgo = (m) => new Date(Date.now() - m * 60000).toISOString();
 
-const FIELD_LABELS = { date: 'Дата публикации', topic: 'Тема (коротко)', format: 'Формат', text: 'Текст', spanish: 'Испанский текст', refs: 'Референсы', photosMode: 'Фото', photos: 'Файлы фото', notes: 'Пожелания', profile: 'Профиль', ask: 'Что нужно', language: 'Язык текстов' };
+const FIELD_LABELS = { date: 'Дата публикации', topic: 'Тема (коротко)', format: 'Формат', text: 'Текст', spanish: 'Испанский текст', refs: 'Референсы', photosMode: 'Фото', photos: 'Файлы фото', notes: 'Пожелания', ask: 'Что нужно', who: 'Для кого', search: 'Что искать', count: 'Сколько' };
 const PHOTO_MODES = { prompts: 'Напиши промпты — я сгенерирую и пришлю', attached: 'Фото прикреплены ниже', generate: 'Сгенерируй сам (Gemini)', none: 'Без новых фото' };
 const F = (id, key, type, extra = {}) => ({ id, key, type, label: FIELD_LABELS[key], ...extra });
 const baseFields = [F('date', 'date', 'input', { required: true }), F('topic', 'topic', 'input', { placeholder: 'генеральная уборка' })];
@@ -24,7 +24,8 @@ export const GENERIC_CONFIG = {
     { key: 'stories', label: 'Сторис · бренд', shortName: 'Сторис\nбренд', formDescription: 'Серия сторис 9:16, два языка на слайде.', titlePrefix: 'Сторис · ', fields: [...baseFields, F('text', 'text', 'textarea', { required: true }), ...tail] },
     { key: 'post', label: 'Пост · бренд', shortName: 'Пост\nбренд', formDescription: 'Пост или карусель 4:5.', titlePrefix: 'Пост · ', fields: [...baseFields, F('format', 'format', 'dropdown', { options: ['Карусель (несколько слайдов)', 'Один слайд'] }), F('text', 'text', 'textarea', { required: true }), ...tail] },
     { key: 'clinic', label: 'Испанский центр', shortName: 'Испанский\nцентр', formDescription: 'Карусель или сторис: UA сверху, ES снизу.', titlePrefix: 'Испанский центр · ', fields: [...baseFields, F('format', 'format', 'dropdown', { options: ['Пост-карусель 4:5', 'Сторис 9:16'] }), F('text', 'text', 'textarea', { required: true }), F('spanish', 'spanish', 'dropdown', { options: ['Есть в тексте', 'Переведи сам'] }), ...tail] },
-    { key: 'ideas', label: 'Идеи и тексты', shortName: 'Идеи\nи тексты', formDescription: 'Кинь скрины профиля. Агент подскажет, о чём писать, и напишет текст, готовый для дизайна.', titlePrefix: 'Идеи · ', fields: [F('profile', 'profile', 'input', { placeholder: '@nick' }), F('ask', 'ask', 'textarea', { placeholder: 'хочу больше записей на январь; нужны идеи и одна карусель' }), F('language', 'language', 'dropdown', { options: ['Украинский', 'Русский'], default: 0 }), F('photos', 'photos', 'textarea')] },
+    { key: 'ideas', label: 'Идеи и тексты', shortName: 'Идеи\nи тексты', formDescription: 'Живые идеи постов её голосом. Выбираешь одну, и агент пишет готовый текст для дизайна.', titlePrefix: 'Идеи · ', fields: [F('who', 'who', 'dropdown', { options: ['Аня', 'Марта'], default: 0 }), F('ask', 'ask', 'textarea'), F('search', 'search', 'textarea', { placeholder: 'кераміка, глина, майстерня' }), F('photos', 'photos', 'textarea')] },
+    { key: 'threads', label: 'Тредс', shortName: 'Тредс', formDescription: 'Готовые треды её голосом. Агент смотрит, что сейчас заходит в теме, и пишет пачку, которую можно скопировать.', titlePrefix: 'Тредс · ', fields: [F('who', 'who', 'dropdown', { options: ['Аня', 'Марта'], default: 0 }), F('ask', 'ask', 'textarea'), F('search', 'search', 'textarea', { placeholder: 'кераміка, глина, майстерня' }), F('count', 'count', 'dropdown', { options: ['5', '10'], default: 1 }), F('photos', 'photos', 'textarea')] },
   ],
 };
 
@@ -66,7 +67,12 @@ export class DemoGitHub {
       { number: 11, title: `${T1.titlePrefix}22.12 · отзывы`, state: 'closed', state_reason: 'completed', labels: L(T1, 'done'), body: body(T1, '22.12', 'отзывы', 'Сторіс 1…'), created_at: minsAgo(2000), updated_at: minsAgo(1500) },
       { number: 10, title: `${T2.titlePrefix}21.12 · CHCĘ vs MOGĘ`, state: 'closed', state_reason: 'completed', labels: L(T2, 'done'), body: body(T2, '21.12', 'CHCĘ vs MOGĘ', 'Пост-карусель…'), created_at: minsAgo(3000), updated_at: minsAgo(2500) },
     ];
-    if (TI) this._issues.splice(1, 0, { number: 15, title: `${TI.titlePrefix}@lina.nails`, state: 'open', labels: L(TI, 'review'), body: `### ${this.cfg.fieldLabels.profile}\n\n@lina.nails\n\n### ${this.cfg.fieldLabels.ask}\n\nроблю манікюр вдома, хочу більше записів на січень\n\n### ${this.cfg.fieldLabels.language}\n\nУкраинский`, created_at: minsAgo(30), updated_at: minsAgo(5) });
+    const whoI = TI?.fields.find((f) => f.key === 'who')?.options.at(-1);
+    if (TI) this._issues.splice(1, 0, { number: 15, title: `${TI.titlePrefix}${whoI} · подарки к праздникам`, state: 'open', labels: L(TI, 'review'), body: `### ${this.cfg.fieldLabels.who}\n\n${whoI}\n\n### ${this.cfg.fieldLabels.ask}\n\nподарки к праздникам, но без «успей купить»`, created_at: minsAgo(30), updated_at: minsAgo(5) });
+    const TT = this.cfg.types.find((t) => t.key === 'threads');
+    const who = TT?.fields.find((f) => f.key === 'who').options[0];
+    if (TT) this._issues.splice(1, 0, { number: 16, title: `${TT.titlePrefix}${who} · первая ярмарка`, state: 'open', labels: L(TT, 'review'), body: `### ${this.cfg.fieldLabels.who}\n\n${who}\n\n### ${this.cfg.fieldLabels.ask}\n\nпервая ярмарка, продано почти всё\n\n### ${this.cfg.fieldLabels.search}\n\nкераміка, ярмарок, handmade\n\n### ${this.cfg.fieldLabels.count}\n\n5\n\n### ${this.cfg.fieldLabels.photos}\n\n_No response_`, created_at: minsAgo(22), updated_at: minsAgo(3) });
+    const ex = (id, likes, replies) => ({ url: `https://example.com/threads/${id}`, nick: 'example', likes, replies, date: '2026-12-21' });
     const plan = (slides, prompts) => bot({ kind: 'plan', slides, comment: 'Польский текст для слайда 4 **перевёл сам** — проверь, пожалуйста.', references: [
       { slide: 1, title: 'Архив сторис (ранние)', page: 8, why: 'текст на сплошной плашке, фото снизу' },
       { slide: 2, title: 'Архив сторис (ранние)', page: 13, why: 'список из 4 пунктов' },
@@ -94,13 +100,28 @@ export class DemoGitHub {
         { id: 8, body: bot({ kind: 'done' }), created_at: minsAgo(1500), updated_at: minsAgo(1500) },
       ],
       10: [],
+      16: [
+        { id: 31, body: bot({ kind: 'threads', who: 'demo', name: who, nick: 'example', seen: { at: minsAgo(6), searches: 8, posts: 143, fresh: 38, days: 14, note: '' }, trends: [
+          { title: 'Ответ одним словом', what: 'Вопрос, на который хватает секунды. Отвечают даже те, кто обычно молчит.', sources: [ex(1, 449, 122), ex(2, 310, 204)] },
+          { title: 'Смешное из работы', what: 'Короткая сценка с клиентом, где каждый узнаёт себя.', sources: [ex(3, 1280, 96)] },
+          { title: 'Итоги года без пафоса', what: 'Честные цифры и одна неудача рядом с ними.', sources: [ex(4, 205, 41)] },
+        ], posts: [
+          { n: 1, title: 'Чашка с характером', kind: 'юмор', lang: 'uk', parts: ['Клієнтка: а можна таку саму чашку, тільки рівну?\n\nЯ, яка три роки вчилася робити їх нерівними: 🙂'], topic: 'Кераміка', when: '24.12', visual: '', check: '', why: 'Знакомая сценка, хочется отметить коллегу.', source: ex(3, 1280, 96) },
+          { n: 2, title: 'Одно слово', kind: 'вопрос', lang: 'uk', parts: ['Опиши свій грудень одним словом.\n\nЯ почну: [твоє слово]'], topic: 'Грудень', when: '25.12', visual: '', check: '', why: 'Ответить можно за секунду.', source: ex(1, 449, 122) },
+          { n: 3, title: 'Handmade price', kind: 'спор', lang: 'en', parts: ['“Why is this mug so expensive?”\n\nBecause you’re also paying for the four that cracked before it.'], topic: 'Handmade', when: '26.12', visual: 'полка с треснувшими чашками, снято на телефон', check: '', why: 'Короткий ответ на вопрос, который слышит каждый мастер.', source: null },
+          { n: 4, title: 'Первая ярмарка', kind: 'личное', lang: 'uk', parts: ['Моя перша ярмарка: взяла 40 чашок і була впевнена, що 38 повезу додому.\n\nПовезла дві.\n\nРозкажу, що спрацювало 👇', 'Не знижка і не гарна скатертина.\n\nЯ просто давала потримати чашку в руках. Хто взяв у руки, той уже не ставив її назад.'], topic: 'Handmade', when: '27.12', visual: '', check: '', why: 'Неожиданная цифра в начале, ответ во второй части.', source: null },
+          { n: 5, title: 'План на январь', kind: 'игра', lang: 'uk', parts: ['План на січень: 12 нових форм, один вихідний на тиждень і нарешті прибрати на складі.\n\nУгадай, який пункт я вже провалила.'], topic: 'Плани', when: '28.12', visual: '', check: 'про 12 форм и склад, это правда так?', why: 'Самоирония и простой повод ответить.', source: ex(4, 205, 41) },
+        ], comment: 'Начни с **1 и 2**: на них проще всего ответить.' }), created_at: minsAgo(3), updated_at: minsAgo(3) },
+      ],
       15: [
-        { id: 21, body: bot({ kind: 'ideas', profile: { who: 'Лина, мастер маникюра, работает одна в домашнем кабинете.', clear: ['Это маникюр', 'Записаться можно в директ'], unclear: ['В сетке нет фото готовых ногтей. Добавь 3–4 реальные работы', 'Не видно цен. Сделай пост с ценами и закрепи его'], bio: 'Манікюр і покриття 💅\nПрацюю сама, у домашньому кабінеті\nЗапис у директ 👇' }, ideas: [
-          { n: 1, goal: 'продажа', title: 'Ціни і що входить', hook: 'Що ти отримуєш за один манікюр', why: 'Цен в профиле нет, а без них многие не пишут.' },
-          { n: 2, goal: 'польза', title: 'Нігті після свят', hook: 'Після свят нігті ламаються. Що робити?', why: 'Тема под январь, мягко ведёт к записи.' },
-        ], comment: 'Начни с **идеи 1** и закрепи её.' }), created_at: minsAgo(25), updated_at: minsAgo(25) },
-        { id: 22, body: 'Идея 2. Нігті після свят', created_at: minsAgo(12), updated_at: minsAgo(12) },
-        { id: 23, body: bot({ kind: 'copy', idea_n: 2, topic: 'нігті після свят', slides: ['Після свят нігті ламаються. Що робити?', 'Чому так буває\nПрибирання, посуд, холод і сухе повітря від батарей.', 'Олійка щовечора\nКрапля на кутикулу і кілька секунд масажу.', 'Запишись на січень\nНапиши в директ «СІЧЕНЬ», і я надішлю вільні дати.'], caption: 'Після свят руки втомлені не менше за нас.\n\nЗбережи допис, щоб не загубити.', comment: 'Проверь, что в январе есть свободные даты.' }), created_at: minsAgo(5), updated_at: minsAgo(5) },
+        { id: 21, body: bot({ kind: 'ideas', who: 'demo', name: whoI, seen: { at: minsAgo(9), searches: 9, posts: 168, fresh: 41, days: 14, note: '' }, trends: [
+          { title: 'Смешные неудачи', what: 'Кривую работу обсуждают охотнее, чем идеальную: у каждого есть своя такая.', sources: [ex(5, 2140, 188)] },
+          { title: 'Подарки без паники', what: 'Перед праздниками спрашивают, что подарить тому, у кого всё есть.', sources: [ex(6, 640, 233), ex(7, 95, 71)] },
+        ], ideas: [
+          { n: 1, goal: 'доверие', title: 'полиця невдах', hook: 'ця полиця знає про мене зайве', about: 'Показываешь полку с кривыми чашками, и у каждой своя история: эта грелась у окна, эту задел локтем кот. Последняя кривая нарочно, и просят чаще всего её.', why: 'Неудачи разглядывают дольше, чем идеальные работы.', source: ex(5, 2140, 188) },
+          { n: 2, goal: 'продажа', title: 'подарунок, який упізнають', hook: 'подаруй йому криву чашку', about: 'На кухне десять ровных чашек, и все берут одну, кривую. Пост про то, почему странный подарок помнят дольше, а в конце можно выбрать свой.', why: 'Подарок ищут сейчас, и тут есть ответ для тех, «у кого всё есть».', source: ex(6, 640, 233) },
+          { n: 3, goal: 'польза', title: 'тест на подарунок', hook: '«ой, не треба було…»', about: 'Три фразы, по которым слышно, что подарок не понравился, и один вопрос, который стоит задать за неделю до праздника.', why: 'Каждый вспомнит, как сам так говорил.', source: null },
+        ], comment: 'Начни с «полиця невдах»: фото кривых чашек у тебя уже есть, а история сама просится в ответы.' }), created_at: minsAgo(5), updated_at: minsAgo(5) },
       ],
     };
     this.next = 100;
@@ -121,8 +142,9 @@ export class DemoGitHub {
     const i = this._issues.find((x) => x.number === n); if (!i) return;
     const t = i.labels[0];
     i.labels = [t, { name: this.cfg.statuses.working.label }]; i.updated_at = new Date().toISOString();
-    const ideas = this.cfg.types.find((x) => x.label === t.name)?.key === 'ideas';
-    this._comments[n].push({ id: this.next++, body: bot({ kind: 'progress', stage: ideas ? 'ideas' : 'scout', since: new Date().toISOString(), text: ideas ? 'Смотрю профиль.' : 'Взял в работу. Ищу референсы в Canva.' }), created_at: i.updated_at, updated_at: i.updated_at });
+    const key = this.cfg.types.find((x) => x.label === t.name)?.key;
+    const [stage, text] = { ideas: ['ideas', 'Сейчас: **смотрю, что сейчас заходит в Threads…**.'], threads: ['threads', 'Сейчас: **смотрю, что сейчас заходит в Threads…**.'] }[key] || ['scout', 'Взял в работу. Ищу референсы в Canva.'];
+    this._comments[n].push({ id: this.next++, body: bot({ kind: 'progress', stage, since: new Date().toISOString(), text }), created_at: i.updated_at, updated_at: i.updated_at });
   }
   async comment(n, body) {
     const c = { id: this.next++, body, created_at: new Date().toISOString(), updated_at: new Date().toISOString() };
