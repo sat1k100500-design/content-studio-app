@@ -48,6 +48,22 @@ function gridDataUrl(n, story) {
 }
 const photoDataUrl = (a, b) => `data:image/svg+xml;charset=utf-8,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 160"><defs><linearGradient id="p" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${a}"/><stop offset="1" stop-color="${b}"/></linearGradient></defs><rect width="160" height="160" fill="url(#p)"/><circle cx="110" cy="52" r="18" fill="#fff" opacity=".7"/><path d="M0 130 L50 80 L90 115 L120 90 L160 125 V160 H0z" fill="#fff" opacity=".55"/></svg>`)}`;
 
+const pageSvg = (n) => `data:image/svg+xml;charset=utf-8,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 594"><rect width="420" height="594" fill="#fdfbf6"/><rect x="30" y="34" width="360" height="86" rx="12" fill="#5b1019"/><rect x="50" y="62" width="190" height="16" rx="4" fill="#fdfbf6"/><rect x="50" y="88" width="120" height="8" rx="3" fill="#d9b0b8"/>${[0, 1, 2, 3, 4].map((i) => `<rect x="30" y="${160 + i * 74}" width="${360 - ((i + n) % 3) * 60}" height="12" rx="4" fill="#6f5d55"/><rect x="30" y="${184 + i * 74}" width="${300 - ((i * n) % 4) * 40}" height="22" rx="6" fill="${i % 2 ? '#d9c5a8' : '#c98692'}"/>`).join('')}</svg>`)}`;
+const T = (ru, uk) => ({ ru, uk });
+const DEMO_ANALYTICS = {
+  version: 1, account: '@example', updated: '2026-12-22',
+  months: [
+    { id: '2026-10', period: T('01.10–30.10', '01.10–30.10'), up: [T('Просмотры **+12%**, больше всего дал рилс с гончарным кругом.', 'Перегляди **+12%**, найбільше дав рілс із гончарним кругом.')], down: [T('Неделя без публикаций.', 'Тиждень без публікацій.')] },
+    { id: '2026-11', period: T('01.11–30.11', '01.11–30.11'), up: [T('Подписчики **+64**.', 'Підписники **+64**.')], down: [T('Сохранений меньше, чем в октябре.', 'Збережень менше, ніж у жовтні.')], report: { name: 'demo-november.pdf', path: 'demo-november.pdf', pages: [1, 2].map(pageSvg) } },
+    { id: '2026-12', period: T('01.12–21.12', '01.12–21.12'), up: [T('Просмотры **+41%** и вдвое больше кликов по ссылке.', 'Перегляди **+41%** і вдвічі більше кліків за посиланням.')], down: [T('Сторис выходили только 6 дней.', 'Сторіс виходили лише 6 днів.')], report: { name: 'demo-december.pdf', path: 'demo-december.pdf', pages: [1, 2, 3].map(pageSvg) } },
+  ],
+  groups: [
+    { name: 'Instagram', rows: [{ label: T('Просмотры', 'Перегляди'), values: [8200, 9100, 12830] }, { label: T('Прирост подписчиков', 'Приріст підписників'), kind: 'delta', values: [-3, 64, 88] }, { label: T('Визиты в профиль', 'Візити профілю'), values: [310, 402, 1100], approx: [false, false, true] }] },
+    { name: 'Telegram', rows: [{ label: T('Подписчики', 'Підписники'), values: [null, 120, 171] }] },
+  ],
+  notes: [T('Это выдуманные цифры для демо.', 'Це вигадані цифри для демо.')],
+};
+
 export class DemoGitHub {
   constructor() {
     this.repo = null; // no real repo in demo
@@ -172,7 +188,9 @@ export class DemoGitHub {
     const pref = `${dir.replace(/\/+$/, '')}/`;
     return Object.keys(this._rules).filter((k) => k.startsWith(pref)).map((p) => ({ name: p.slice(pref.length), path: p, type: 'file', size: this._rules[p].length }));
   }
+  async file() { return new Blob(['%PDF-1.4\n%%EOF'], { type: 'application/pdf' }); }
   async readFile(path) {
+    if (path === 'analytics.json') return { text: JSON.stringify(DEMO_ANALYTICS), sha: 'demo', path, name: path };
     await this.listDir('rules');
     return { path, name: path.split('/').pop(), sha: 'demo', text: this._rules[path] || '' };
   }

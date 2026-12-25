@@ -64,6 +64,9 @@ export class GitHub {
     } finally { const next = this.waiting.shift(); if (next) next(); else this.loading--; }
   }
 
+  /** Private file → Blob, to save or share it. */
+  file(path, ref) { return this.loadFile(this.r(`/contents/${encPath(path)}?ref=${encodeURIComponent(ref)}`)); }
+
   /** Private file → object URL (cached). */
   async fileUrl(path, ref) {
     const key = `${ref}:${path}`;

@@ -1,8 +1,8 @@
 // Content Studio app: pick a section, drop the text, follow the agent, approve or send edits.
 // Everything private (sections, rules, tasks) lives in the private repo; this app only talks to the GitHub API.
-import { GitHub, repoFileRef } from './github.js?v=15'; // app.js needs exactly this version, not a cached older one
-import { DemoGitHub } from './demo.js';
-import { tr, cfgText, lang, locale, LANGS, setLang } from './i18n.js?v=16';
+import { GitHub, repoFileRef } from './github.js?v=18'; // app.js needs exactly this version, not a cached older one
+import { DemoGitHub } from './demo.js?v=18';
+import { tr, cfgText, lang, locale, LANGS, setLang } from './i18n.js?v=18';
 import { drawChat } from './tg.js';
 
 const LS = { token: 'cs.token', repo: 'cs.repo', theme: 'cs.theme', avatar: 'cs.avatar', avatarSrc: 'cs.avatarSrc', avatarCrop: 'cs.avatarCrop', bg: 'cs.bg', bgPhoto: 'cs.bgPhoto', pushKey: 'cs.pushKey', pushSubId: 'cs.pushSubId' };
@@ -12,7 +12,7 @@ const STEP_RU = { scout: tr('ищет референсы в Canva'), plan: tr('�
 const SOLO = ['ideas', 'threads']; // sections of a single stage: no progress dots, a request instead of a text
 const isSolo = (t) => SOLO.includes(t?.key);
 const ATTN = ['photos', 'question', 'review', 'error'];
-const S = { gh: null, cfg: null, issues: [], comments: new Map(), demo: false, timer: null, drafts: {} };
+const S = { gh: null, cfg: null, issues: [], comments: new Map(), demo: false, timer: null, drafts: {}, analytics: null, analyticsAt: 0, analyticsState: 'loading' };
 
 // ---------- tiny DOM helpers (no innerHTML with data) ----------
 function h(tag, attrs, ...kids) {
@@ -157,7 +157,11 @@ async function boot() {
   }
   try {
     S.cfg = await S.gh.config();
+    const extra = loadAnalytics();
     await refresh();
+    // a slow answer must not hold the whole app: it is shown when it comes
+    const late = await Promise.race([extra.then(() => false), new Promise((r) => setTimeout(r, 2500, true))]);
+    if (late) extra.then(showAnalytics);
   } catch (e) {
     if (!S.demo && (e.status === 401 || e.status === 404 || e.status === 403)) return renderLogin(tr('Не получилось подключиться: {e}', { e: e.message }));
     return renderFatal(e);
@@ -203,7 +207,10 @@ async function tickNow() {
       S.comments.set(r.n, cs);
       const after = JSON.stringify(cs.map((c) => [c.id, c.updated_at])) + issue.updated_at;
       if (before !== after && !composerBusy()) route();
+    } else if (r.name === 'analytics') {
+      if (Date.now() - S.analyticsAt > 60000) showAnalytics(await loadAnalytics());
     } else if (r.name === 'home' || r.name === 'section') {
+      if (r.name === 'home' && Date.now() - S.analyticsAt > 600000) showAnalytics(await loadAnalytics());
       const sig = JSON.stringify(S.issues.map((i) => [i.number, i.updated_at]));
       await refresh();
       if (sig !== JSON.stringify(S.issues.map((i) => [i.number, i.updated_at]))) route();
@@ -221,6 +228,7 @@ function currentRoute() {
   if (p[0] === 'rules' && p[1]) return { name: 'rule', file: decodeURIComponent(p.slice(1).join('/')) };
   if (p[0] === 'rules') return { name: 'rules' };
   if (p[0] === 'settings') return { name: 'settings' };
+  if (p[0] === 'analytics') return { name: 'analytics' };
   return { name: 'home' };
 }
 function route() {
@@ -234,6 +242,7 @@ function route() {
   else if (r.name === 'rules') renderRules();
   else if (r.name === 'rule') renderRuleFile(r.file);
   else if (r.name === 'settings') renderSettings();
+  else if (r.name === 'analytics') renderAnalytics();
   else renderHome();
   if (keep) window.scrollTo(0, y); else window.scrollTo(0, 0);
 }
@@ -284,7 +293,8 @@ function renderHome() {
         h('span', { title: tr('готово') }, icon('check'), String(c('done')))));
   });
   // the plus tile only fills the hole an odd number of sections leaves in the grid
-  const plusTile = S.cfg.types.length % 2 ? h('div', { class: 'card square plus-tile tap', onclick: () => go('#/new'), 'aria-label': tr('Новая задача') }, h('div', { class: 'plus' })) : null;
+  if (S.analytics) sections.push(analyticsTile(sections.length + 1));
+  const plusTile = sections.length % 2 ? h('div', { class: 'card square plus-tile tap', onclick: () => go('#/new'), 'aria-label': tr('Новая задача') }, h('div', { class: 'plus' })) : null;
 
   const attn = attention.slice(0, 4).map((i) => {
     const st = statusOf(i);
@@ -359,6 +369,168 @@ function renderSection(key) {
         h('p', { class: 'lead' }, cfgText(t.formDescription)),
         h('button', { class: 'btn grad block mt', onclick: () => go(`#/new/${t.key}`) }, icon('plus'), tr('Новая задача'))),
       its.length ? h('div', { class: 'list' }, its.map(taskRow)) : h('div', { class: 'card empty' }, tr('Здесь пока пусто.'))));
+}
+
+// ---------- analytics: monthly numbers and reports from the `analytics` branch of the private repo ----------
+const ANALYTICS = 'analytics'; // the branch; without it there is no tile
+/** Reads the numbers; true when they are new. A repo without the branch simply has no such section. */
+async function loadAnalytics() {
+  try {
+    const { text } = await S.gh.readFile('analytics.json', ANALYTICS);
+    S.analyticsAt = Date.now();
+    if (text === S.analyticsText) return false;
+    const d = JSON.parse(text);
+    if (!arr(d.months).length) { S.analyticsState = 'none'; return false; }
+    S.analyticsText = text;
+    S.analytics = d;
+    return true;
+  } catch (e) {
+    S.analyticsState = e.status === 404 ? 'none' : 'error';
+    if (e.status === 404) S.analyticsAt = Date.now(); // nothing to show here; anything else is tried again on the next tick
+    return false;
+  }
+}
+/** Draws the open screen again when the numbers came, or when the analytics screen still has none and must say why. */
+function showAnalytics(isNew) {
+  const { name } = currentRoute();
+  if ((isNew && name === 'home') || (name === 'analytics' && (isNew || !S.analytics))) route();
+}
+const loc = (x) => (x && typeof x === 'object' ? x[lang] ?? x.ru ?? '' : x ?? ''); // { ru, uk } or a plain string
+const whole = (s) => String(s).replace(/(\d) (?=\d{3}(?!\d))/g, '$1\u00a0').replace(/≈ /g, '≈\u00a0'); // «≈ 1 234» stays on one line
+const monthDate = (id) => { const [y, m] = String(id).split('-').map(Number); return new Date(y, m - 1, 1); };
+const capital = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+const monthName = (id, month = 'long') => capital(monthDate(id).toLocaleDateString(locale(), { month }).replace('.', ''));
+const numText = (v, row, i) => {
+  if (v == null) return '—';
+  const s = Math.abs(v).toLocaleString('ru-RU').replace(/\s/g, '\u00a0');
+  return `${arr(row.approx)[i] ? '≈\u00a0' : ''}${v < 0 ? '−' : row.kind === 'delta' && v > 0 ? '+' : ''}${s}`;
+};
+
+function analyticsTile(num) {
+  const { months } = S.analytics;
+  return h('div', { class: 'card pad-lg tap section-tile analytics-tile', onclick: () => go('#/analytics') },
+    h('div', { class: 'section-top' },
+      h('div', { class: 'folder ta' }),
+      h('span', { class: 'index-num tile-idx', 'aria-hidden': 'true' }, `[${String(num).padStart(2, '0')}]`)),
+    h('div', { class: 'eyebrow' }, tr('РАЗДЕЛ')),
+    h('div', { class: 'big' }, tr('Аналитика')),
+    h('div', { class: 'counts' }, h('span', { title: tr('последний отчёт') }, icon('doc'), monthName(months.at(-1).id))));
+}
+
+function analyticsTable({ months, groups }) {
+  const last = months.length - 1;
+  const table = h('table', { class: 'an-table' },
+      h('thead', null, h('tr', null, h('td', null), months.map((m, i) => h('th', { scope: 'col', class: i === last ? 'now' : '' }, monthName(m.id, 'short'))))),
+      arr(groups).map((g) => h('tbody', null,
+        h('tr', { class: 'an-group' }, h('th', { scope: 'rowgroup', colspan: months.length + 1 }, h('span', null, loc(g.name)))),
+        arr(g.rows).map((row) => h('tr', null,
+          h('th', { scope: 'row' }, loc(row.label)),
+          months.map((m, i) => h('td', { class: i === last ? 'now' : '' }, numText(arr(row.values)[i], row, i))))))));
+  const box = h('div', { class: 'an-scroll', tabindex: '0', role: 'region', 'aria-label': tr('Цифры по месяцам') }, table);
+  const hint = h('p', { class: 'small muted an-note hidden' }, tr('Прошлые месяцы: листай таблицу вбок.'));
+  // When the months do not fit, only whole columns are shown: a number half hidden under the labels reads as another number.
+  const cells = [...table.tHead.rows[0].cells];
+  let width = 0;
+  const fit = () => {
+    if (!box.clientWidth || box.clientWidth === width) return;
+    width = box.clientWidth;
+    cells.forEach((c) => { c.style.width = ''; });
+    table.style.cssText = 'width:1px'; // the narrowest it can be
+    const [label, ...cols] = cells.map((c) => Math.ceil(c.getBoundingClientRect().width));
+    const col = Math.max(...cols);
+    const n = Math.min(cols.length, Math.max(1, Math.floor((width - label) / col)));
+    const more = n < cols.length;
+    table.style.cssText = '';
+    if (more) {
+      const w = Math.floor((width - Math.max(label, Math.min(width - n * col, 150))) / n);
+      const first = width - n * w;
+      cells.forEach((c, i) => { c.style.width = `${i ? w : first}px`; });
+      table.style.cssText = `table-layout:fixed;width:${first + cols.length * w}px`;
+      box.style.scrollPaddingLeft = `${first}px`;
+    }
+    box.classList.toggle('more', more);
+    hint.classList.toggle('hidden', !more);
+    box.scrollLeft = box.scrollWidth; // the newest month is on the right
+  };
+  new ResizeObserver(fit).observe(box);
+  document.fonts?.ready.then(() => { width = 0; fit(); });
+  return [box, hint];
+}
+
+function analyticsMonth(m) {
+  const list = (title, items, cls) => (arr(items).length ? h('div', { class: `an-part ${cls}` },
+    h('div', { class: 'eyebrow' }, title),
+    h('ul', { class: 'an-list' }, items.map((x) => h('li', null, rich(whole(loc(x))))))) : null);
+  const rep = m.report;
+  const pages = arr(rep?.pages).map((p, i) => ({ label: tr('Стр. {n}', { n: i + 1 }), load: () => S.gh.fileUrl(p, ANALYTICS) }));
+  return h('div', { class: 'card pad-lg an-month' },
+    h('div', { class: 'row', style: 'align-items:baseline;justify-content:space-between;gap:12px' },
+      h('div', { class: 'big', style: 'margin-top:0' }, monthName(m.id)),
+      h('span', { class: 'index-num' }, String(monthDate(m.id).getFullYear()))),
+    m.period ? h('div', { class: 'small muted mt-s' }, loc(m.period)) : null,
+    list(tr('ЧТО ВЫРОСЛО'), m.up, 'up'),
+    list(tr('ЧТО СЛАБЕЕ'), m.down, 'down'),
+    rep ? h('div', { class: 'an-report' },
+      rep.note ? h('p', { class: 'small muted' }, loc(rep.note)) : null,
+      pages.length ? h('button', { class: 'btn grad block', onclick: () => openLightbox(pages) }, icon('doc'), tr('Открыть отчёт')) : null,
+      rep.path ? pdfButton(rep) : null) : null);
+}
+
+const PDFS = new Map(); // already loaded reports, so that a second tap shares at once
+function pdfButton(rep) {
+  const btn = h('button', { class: 'btn soft block mt-s', onclick: async () => {
+    if (btn.disabled) return;
+    let file = PDFS.get(rep.path);
+    if (!file) {
+      btn.disabled = true;
+      btn.replaceChildren(h('span', { class: 'spinner dark' }), tr('Загружаю…'));
+      try {
+        file = new File([await S.gh.file(rep.path, ANALYTICS)], rep.name || rep.path.split('/').pop(), { type: 'application/pdf' });
+        PDFS.set(rep.path, file);
+      } catch (e) {
+        toast(tr('Не удалось загрузить: {e}', { e: e.message }), 5000);
+      } finally { btn.disabled = false; label(); }
+      if (!file || !btn.isConnected) return; // the person has already left this screen
+    }
+    if (matchMedia('(pointer: coarse)').matches && navigator.canShare?.({ files: [file] })) {
+      try { await navigator.share({ files: [file] }); label(); return; } catch (e) {
+        if (['AbortError', 'InvalidStateError'].includes(e.name)) return; // closed, or the sheet is already opening
+        // the phone lets a page share only right after a tap, and the loading took too long
+        if (e.name === 'NotAllowedError') { btn.replaceChildren(icon('check'), tr('Готово, нажми ещё раз')); return; }
+      }
+    }
+    const url = URL.createObjectURL(file);
+    h('a', { href: url, download: file.name }).click();
+    setTimeout(() => URL.revokeObjectURL(url), 20000);
+    toast(tr('PDF сохранён'));
+  } });
+  const label = () => btn.replaceChildren(icon('save'), tr('Сохранить или отправить PDF'));
+  label();
+  return btn;
+}
+
+function renderAnalytics() {
+  const d = S.analytics;
+  if (!d) { // opened by a link before the numbers came, or there are none
+    const again = h('button', { class: 'btn soft', onclick: async () => { again.disabled = true; showAnalytics(await loadAnalytics()); } }, tr('Не загрузилось. Нажми, чтобы повторить'));
+    mount(topbar(tr('Аналитика'), { back: '#/' }), h('div', { class: 'card empty' },
+      S.analyticsState === 'none' ? tr('Здесь пока пусто.') : S.analyticsState === 'error' ? again : h('div', { class: 'spinner dark', style: 'margin:0 auto' })));
+    return;
+  }
+  const upd = d.updated ? new Date(`${d.updated}T12:00:00`).toLocaleDateString(locale(), { day: '2-digit', month: '2-digit', year: 'numeric' }) : null;
+  mount(
+    topbar(tr('Аналитика'), { back: '#/' }),
+    h('div', { class: 'stack' },
+      h('div', { class: 'card pad-lg' },
+        h('div', { class: 'row', style: 'align-items:center;gap:18px' },
+          h('div', { class: 'folder ta' }),
+          h('div', { class: 'grow', style: 'min-width:0' },
+            h('div', { class: 'eyebrow' }, sun(), tr('ПО МЕСЯЦАМ')),
+            h('div', { class: 'lead', style: 'margin-top:6px' }, d.account ? h('b', null, d.account) : null),
+            upd ? h('div', { class: 'small muted' }, tr('обновлено {d}', { d: upd })) : null)),
+        analyticsTable(d),
+        arr(d.notes).map((x) => h('p', { class: 'small muted an-note' }, loc(x)))),
+      [...d.months].reverse().map(analyticsMonth)));
 }
 
 // ---------- new task ----------

@@ -215,7 +215,7 @@ b, strong { font-weight: 600; }
 .counts span { display: inline-flex; align-items: center; gap: 5px; }
 .counts svg { width: 16px; height: 16px; opacity: 0.72; }
 
-/* ---------- real leather folders (6 distinct materials) ---------- */
+/* ---------- real leather folders (6 distinct materials, plus .ta for analytics) ---------- */
 .folder {
   width: 104px;
   height: 82px;
@@ -231,6 +231,7 @@ b, strong { font-weight: 600; }
 .folder.t4 { background-image: url(img/folder-leo.webp); }
 .folder.t5 { background-image: url(img/folder-wine.webp); }
 .folder.t6 { background-image: url(img/folder-sand.webp); }
+.folder.ta { background-image: url(img/folder-cocoa.webp); }
 .folder.small { width: 48px; height: 39px; transform: rotate(-2deg); }
 .folder.xs { width: 34px; height: 27px; transform: rotate(-2deg); }
 .card.tap:active .folder { transform: rotate(-1deg) scale(0.98); }
