@@ -2080,7 +2080,7 @@ function renderRules() {
               h('div', { class: 'grow', style: 'min-width:0' },
                 h('div', { class: 'rule-idx' }, `[${String(i + 1).padStart(2, '0')}]`),
                 h('div', { class: 'rule-name ellipsis' }, f.name),
-                h('div', { class: 'small muted mt-s' }, f.size ? `${Math.max(1, Math.round(f.size / 1024))} ${tr('КБ')} · rules/${f.name}` : `rules/${f.name}`)),
+                h('div', { class: 'small muted mt-s ellipsis' }, f.size ? `${Math.max(1, Math.round(f.size / 1024))} ${tr('КБ')} · rules/${f.name}` : `rules/${f.name}`)),
               h('span', { class: 'rule-chev', html: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3.5L10.5 8 6 12.5"/></svg>', 'aria-hidden': 'true' })))))
           : h('div', { class: 'card empty-editorial' }, sun(), h('div', null, tr('Папка rules/ пуста.')))));
   }).catch((e) => {
