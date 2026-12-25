@@ -1,0 +1,236 @@
+/* Content Studio: editorial wine & cream design tokens for both themes. Loaded first. */
+@font-face { font-family: "Playfair Display"; font-style: italic; font-weight: 500; font-display: swap; src: url(fonts/playfair-display-cyrillic-500-italic.woff2) format("woff2"); unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116; }
+@font-face { font-family: "Playfair Display"; font-style: italic; font-weight: 500; font-display: swap; src: url(fonts/playfair-display-latin-500-italic.woff2) format("woff2"); unicode-range: U+0000-00FF, U+02BB-02BC, U+2000-206F, U+20AC, U+2212; }
+@font-face { font-family: "Playfair Display"; font-style: italic; font-weight: 700; font-display: swap; src: url(fonts/playfair-display-cyrillic-700-italic.woff2) format("woff2"); unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116; }
+@font-face { font-family: "Playfair Display"; font-style: italic; font-weight: 700; font-display: swap; src: url(fonts/playfair-display-latin-700-italic.woff2) format("woff2"); unicode-range: U+0000-00FF, U+02BB-02BC, U+2000-206F, U+20AC, U+2212; }
+@font-face { font-family: "Inter Tight"; font-weight: 400; font-display: swap; src: url(fonts/inter-tight-cyrillic-400-normal.woff2) format("woff2"); unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116; }
+@font-face { font-family: "Inter Tight"; font-weight: 400; font-display: swap; src: url(fonts/inter-tight-latin-400-normal.woff2) format("woff2"); unicode-range: U+0000-00FF, U+02BB-02BC, U+2000-206F, U+20AC, U+2212; }
+@font-face { font-family: "Inter Tight"; font-weight: 600; font-display: swap; src: url(fonts/inter-tight-cyrillic-600-normal.woff2) format("woff2"); unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116; }
+@font-face { font-family: "Inter Tight"; font-weight: 600; font-display: swap; src: url(fonts/inter-tight-latin-600-normal.woff2) format("woff2"); unicode-range: U+0000-00FF, U+02BB-02BC, U+2000-206F, U+20AC, U+2212; }
+@font-face { font-family: "Tenor Sans"; font-weight: 400; font-display: swap; src: url(fonts/tenor-sans-cyrillic-400-normal.woff2) format("woff2"); unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116; }
+@font-face { font-family: "Tenor Sans"; font-weight: 400; font-display: swap; src: url(fonts/tenor-sans-latin-400-normal.woff2) format("woff2"); unicode-range: U+0000-00FF, U+02BB-02BC, U+2000-206F, U+20AC, U+2212; }
+
+:root {
+  /* Materials */
+  --paper: url(img/paper.webp);
+  --satin: url(img/satin.webp);
+  --linen: url(img/linen.webp);
+  --pearl: url(img/pearl.webp);
+
+  /* Editorial palette */
+  --wine: #5b1019;
+  --wine-deep: #410710;
+  --wine-ink: #6d0f1f;
+  --cherry: #8e1f33;
+  --cream: #fdfbf6;
+  --sand: #d9c5a8;
+  --taupe: #6f5d55;
+  --blush: #f3e0e3;
+  --blush-line: #d9b0b8;
+
+  /* Surfaces & ink (Light: warm stationery paper + cream cards) */
+  --bg: #eee7db;
+  --bg-vignette: radial-gradient(120% 60% at 50% 0%, rgba(253, 251, 246, 0.35), transparent 65%);
+  --card: #fdfbf6;
+  --card-top: #fdfbf6;
+  --card-bot: #f6f0e5;
+  --surface: #f1eadf;
+  --surface-2: #e8dfd1;
+  --ink: #1a1513;
+  --ink-2: #554741; /* >= 7:1 on cream and paper */
+  --ink-3: #665750; /* >= 5.2:1 on cream, paper, and inputs */
+
+  /* Text directly over the wallpaper */
+  --on-bg: #1a1513;
+  --on-bg-2: #52443e;
+  --on-bg-soft: #66564f;
+
+  /* Glass over custom wallpapers */
+  --glass-on-light: rgba(253, 251, 246, 0.88);
+  --glass-on-dark: rgba(253, 251, 246, 0.94);
+  --dock-on-light: rgba(252, 249, 243, 0.9);
+  --dock-on-dark: rgba(252, 249, 243, 0.95);
+  --glass-mixed: var(--glass-on-dark);
+  --dock-mixed: var(--dock-on-dark);
+  --glass: var(--glass-on-light);
+  --dock: var(--dock-on-light);
+  --bubble: rgba(242, 224, 227, 0.94);
+
+  /* Print lines & shadows */
+  --line: rgba(255, 254, 250, 0.92);
+  --rule: rgba(111, 93, 85, 0.2);
+  --rule-strong: rgba(111, 93, 85, 0.38);
+  --dot-line: rgba(111, 93, 85, 0.42);
+  --shadow: 0 1px 2px rgba(42, 22, 18, 0.04), 0 12px 30px rgba(48, 25, 20, 0.075), 0 3px 8px rgba(48, 25, 20, 0.04);
+  --shadow-sm: 0 1px 2px rgba(42, 22, 18, 0.04), 0 5px 14px rgba(48, 25, 20, 0.06);
+  --inset: inset 0 1.5px 0 rgba(255, 254, 250, 0.96), inset 0 -2px 6px rgba(102, 72, 56, 0.035);
+
+  /* Radii (plush rounded cards + crisp pill controls) */
+  --r-xl: 30px;
+  --r-lg: 24px;
+  --r-md: 18px;
+  --r-sm: 13px;
+  --r-pill: 999px;
+
+  /* Legacy accent aliases mapped cleanly to wine / sand / blush */
+  --orange: #d9c5a8;
+  --coral: #a34c54;
+  --pink: #c98692;
+  --blue: #6d0f1f;
+  --violet: #8e1f33;
+
+  /* Glossy burgundy satin buttons & highlights */
+  --grad: linear-gradient(155deg, #98253a 0%, #6d0f1f 48%, #470812 100%);
+  --grad-ink:
+    radial-gradient(110% 85% at 50% -18%, rgba(255, 224, 220, 0.24) 0%, rgba(255, 224, 220, 0) 58%),
+    radial-gradient(80% 100% at 16% 20%, rgba(168, 48, 68, 0.45) 0%, rgba(168, 48, 68, 0) 60%),
+    linear-gradient(176deg, #871c30 0%, #660e1d 52%, #470712 100%);
+  --grad-soft:
+    linear-gradient(132deg, #7f192b 0%, #5b1019 46%, #3f0710 100%);
+  --glow: 0 10px 26px rgba(78, 10, 22, 0.34), 0 3px 9px rgba(78, 10, 22, 0.22);
+
+  /* Semantic & status colours (all >= 4.5:1) */
+  --ok: #3e522e;
+  --warn: #8c3742;
+  --err: #751120;
+  --st-idle: var(--ink-2);
+  --st-working: #5b1019;
+  --st-queued: #4f413a;
+  --st-ask: #fdfbf6;
+  --st-review: #fdfbf6;
+  --st-done: #354727;
+  --st-error: #6d0f1f;
+  --st-working-bg: #f4e1e4;
+  --st-queued-bg: #efe6d9;
+  --st-done-bg: #e8eee0;
+  --st-error-bg: #f6e0e3;
+
+  /* Typography */
+  --font: "Inter Tight", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --serif: "Playfair Display", Georgia, "Times New Roman", serif;
+  --caps: "Tenor Sans", "Inter Tight", sans-serif;
+  --fs-xs: 13px;
+  --fs-sm: 14.5px;
+  --fs-body: 16.5px;
+  --fs-lead: 17.5px;
+  --fs-title: 20px;
+  --fs-h2: 32px;
+  --fs-h1: 35px;
+  --fs-display: 46px;
+
+  /* Motion */
+  --ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --t-fast: 140ms;
+  --t-mid: 220ms;
+
+  color-scheme: light;
+}
+
+/* Evening theme: deep burgundy-brown leather, warm cream ink, satin wine buttons */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --paper: none;
+    --bg: #171011;
+    --bg-vignette: radial-gradient(110% 55% at 50% 0%, rgba(110, 20, 35, 0.22), transparent 62%);
+    --card: #24191a;
+    --card-top: #281c1d;
+    --card-bot: #201617;
+    --surface: #1b1213;
+    --surface-2: #2f2122;
+    --ink: #f7efe5;
+    --ink-2: #c6b7ad; /* >= 8.2:1 on card */
+    --ink-3: #aa988e; /* >= 5.6:1 on card, >= 5.9:1 on surface */
+    --on-bg: #f7efe5;
+    --on-bg-2: #c6b7ad;
+    --on-bg-soft: #b29f95;
+    --wine-ink: #e8b9c1; /* >= 8.5:1 on dark leather */
+    --blush: #3c1d24;
+    --blush-line: #7a3b48;
+    --glass-on-light: rgba(36, 25, 26, 0.93);
+    --glass-on-dark: rgba(36, 25, 26, 0.86);
+    --dock-on-light: rgba(32, 22, 23, 0.95);
+    --dock-on-dark: rgba(32, 22, 23, 0.9);
+    --glass-mixed: var(--glass-on-light);
+    --dock-mixed: var(--dock-on-light);
+    --bubble: rgba(74, 32, 40, 0.92);
+    --line: rgba(255, 242, 234, 0.08);
+    --rule: rgba(232, 208, 196, 0.14);
+    --rule-strong: rgba(232, 208, 196, 0.26);
+    --dot-line: rgba(217, 197, 168, 0.3);
+    --shadow: 0 1px 2px rgba(6, 2, 3, 0.5), 0 14px 34px rgba(6, 2, 3, 0.55), 0 3px 10px rgba(6, 2, 3, 0.38);
+    --shadow-sm: 0 1px 2px rgba(6, 2, 3, 0.45), 0 6px 16px rgba(6, 2, 3, 0.42);
+    --inset: inset 0 1px 0 rgba(255, 240, 232, 0.09), inset 0 -2px 6px rgba(6, 2, 3, 0.35);
+    --grad-ink:
+      radial-gradient(110% 85% at 50% -18%, rgba(255, 222, 218, 0.22) 0%, rgba(255, 222, 218, 0) 56%),
+      radial-gradient(80% 100% at 16% 20%, rgba(186, 58, 80, 0.45) 0%, rgba(186, 58, 80, 0) 60%),
+      linear-gradient(176deg, #942136 0%, #711223 52%, #4e0916 100%);
+    --glow: 0 12px 30px rgba(95, 14, 28, 0.52), 0 4px 12px rgba(6, 2, 3, 0.45);
+    --ok: #a6be92;
+    --warn: #e0a78a;
+    --err: #f0a4aa;
+    --st-working: #f3cfd5;
+    --st-queued: #e7dac7;
+    --st-ask: #fdfbf6;
+    --st-review: #fdfbf6;
+    --st-done: #bfd4ac;
+    --st-error: #f6bfc4;
+    --st-working-bg: rgba(142, 31, 51, 0.34);
+    --st-queued-bg: rgba(217, 197, 168, 0.14);
+    --st-done-bg: rgba(159, 183, 138, 0.16);
+    --st-error-bg: rgba(165, 42, 58, 0.32);
+    color-scheme: dark;
+  }
+}
+
+:root[data-theme="dark"] {
+  --paper: none;
+  --bg: #171011;
+  --bg-vignette: radial-gradient(110% 55% at 50% 0%, rgba(110, 20, 35, 0.22), transparent 62%);
+  --card: #24191a;
+  --card-top: #281c1d;
+  --card-bot: #201617;
+  --surface: #1b1213;
+  --surface-2: #2f2122;
+  --ink: #f7efe5;
+  --ink-2: #c6b7ad;
+  --ink-3: #aa988e;
+  --on-bg: #f7efe5;
+  --on-bg-2: #c6b7ad;
+  --on-bg-soft: #b29f95;
+  --wine-ink: #e8b9c1;
+  --blush: #3c1d24;
+  --blush-line: #7a3b48;
+  --glass-on-light: rgba(36, 25, 26, 0.93);
+  --glass-on-dark: rgba(36, 25, 26, 0.86);
+  --dock-on-light: rgba(32, 22, 23, 0.95);
+  --dock-on-dark: rgba(32, 22, 23, 0.9);
+  --glass-mixed: var(--glass-on-light);
+  --dock-mixed: var(--dock-on-light);
+  --bubble: rgba(74, 32, 40, 0.92);
+  --line: rgba(255, 242, 234, 0.08);
+  --rule: rgba(232, 208, 196, 0.14);
+  --rule-strong: rgba(232, 208, 196, 0.26);
+  --dot-line: rgba(217, 197, 168, 0.3);
+  --shadow: 0 1px 2px rgba(6, 2, 3, 0.5), 0 14px 34px rgba(6, 2, 3, 0.55), 0 3px 10px rgba(6, 2, 3, 0.38);
+  --shadow-sm: 0 1px 2px rgba(6, 2, 3, 0.45), 0 6px 16px rgba(6, 2, 3, 0.42);
+  --inset: inset 0 1px 0 rgba(255, 240, 232, 0.09), inset 0 -2px 6px rgba(6, 2, 3, 0.35);
+  --grad-ink:
+    radial-gradient(110% 85% at 50% -18%, rgba(255, 222, 218, 0.22) 0%, rgba(255, 222, 218, 0) 56%),
+    radial-gradient(80% 100% at 16% 20%, rgba(186, 58, 80, 0.45) 0%, rgba(186, 58, 80, 0) 60%),
+    linear-gradient(176deg, #942136 0%, #711223 52%, #4e0916 100%);
+  --glow: 0 12px 30px rgba(95, 14, 28, 0.52), 0 4px 12px rgba(6, 2, 3, 0.45);
+  --ok: #a6be92;
+  --warn: #e0a78a;
+  --err: #f0a4aa;
+  --st-working: #f3cfd5;
+  --st-queued: #e7dac7;
+  --st-ask: #fdfbf6;
+  --st-review: #fdfbf6;
+  --st-done: #bfd4ac;
+  --st-error: #f6bfc4;
+  --st-working-bg: rgba(142, 31, 51, 0.34);
+  --st-queued-bg: rgba(217, 197, 168, 0.14);
+  --st-done-bg: rgba(159, 183, 138, 0.16);
+  --st-error-bg: rgba(165, 42, 58, 0.32);
+  color-scheme: dark;
+}

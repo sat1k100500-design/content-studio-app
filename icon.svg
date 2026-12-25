@@ -1,14 +1,28 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
   <defs>
-    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fbfbfc"/><stop offset="1" stop-color="#ececef"/></linearGradient>
-    <linearGradient id="g" x1="0.1" y1="0" x2="0.5" y2="1"><stop offset="0" stop-color="#ffb66a"/><stop offset="0.45" stop-color="#f6839f"/><stop offset="1" stop-color="#5366ff"/></linearGradient>
-    <linearGradient id="tab" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffb36a"/><stop offset="1" stop-color="#ff9a7e"/></linearGradient>
-    <filter id="s" x="-30%" y="-30%" width="160%" height="170%"><feDropShadow dx="0" dy="22" stdDeviation="22" flood-color="#5366ff" flood-opacity="0.35"/></filter>
+    <radialGradient id="satin" cx="35%" cy="25%" r="85%">
+      <stop offset="0%" stop-color="#8e1f33"/>
+      <stop offset="48%" stop-color="#5b1019"/>
+      <stop offset="100%" stop-color="#35050d"/>
+    </radialGradient>
+    <linearGradient id="leather" x1="0.1" y1="0" x2="0.85" y2="1">
+      <stop offset="0%" stop-color="#e8b8c0"/>
+      <stop offset="52%" stop-color="#cd8792"/>
+      <stop offset="100%" stop-color="#a85e6a"/>
+    </linearGradient>
+    <linearGradient id="tab" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#f0c7ce"/>
+      <stop offset="100%" stop-color="#d28f9a"/>
+    </linearGradient>
   </defs>
-  <rect width="512" height="512" rx="112" fill="url(#bg)"/>
-  <g filter="url(#s)">
-    <path d="M118 150a30 30 0 0 1 30-30h74a30 30 0 0 1 24 12l14 18H118z" fill="url(#tab)"/>
-    <rect x="110" y="160" width="292" height="210" rx="40" fill="url(#g)"/>
-    <rect x="110" y="160" width="292" height="210" rx="40" fill="#fff" opacity="0.12"/>
+  <rect width="512" height="512" rx="112" fill="url(#satin)"/>
+  <g transform="rotate(-3 256 266)">
+    <path d="M98 182a24 24 0 0 1 24-24h88a24 24 0 0 1 20 11l14 21H98z" fill="url(#tab)"/>
+    <rect x="94" y="182" width="324" height="202" rx="28" fill="#2e040a" opacity="0.34" transform="translate(0 12)"/>
+    <rect x="94" y="182" width="324" height="202" rx="28" fill="url(#leather)"/>
+    <rect x="102" y="190" width="308" height="186" rx="21" fill="none" stroke="#fdfbf6" stroke-opacity="0.35" stroke-width="2.5"/>
+  </g>
+  <g transform="translate(200 224) scale(1.12)">
+    <polygon points="50,4 57.5,36.5 82.5,17.5 63.5,42.5 96,50 63.5,57.5 82.5,82.5 57.5,63.5 50,96 42.5,63.5 17.5,82.5 36.5,57.5 4,50 36.5,42.5 17.5,17.5 42.5,36.5" fill="#fdfbf6"/>
   </g>
 </svg>

@@ -2,7 +2,7 @@
 // Everything private (sections, rules, tasks) lives in the private repo; this app only talks to the GitHub API.
 import { GitHub, repoFileRef } from './github.js?v=15'; // app.js needs exactly this version, not a cached older one
 import { DemoGitHub } from './demo.js';
-import { tr, cfgText, lang, locale, LANGS, setLang } from './i18n.js?v=15';
+import { tr, cfgText, lang, locale, LANGS, setLang } from './i18n.js?v=16';
 import { drawChat } from './tg.js';
 
 const LS = { token: 'cs.token', repo: 'cs.repo', theme: 'cs.theme', avatar: 'cs.avatar', avatarSrc: 'cs.avatarSrc', avatarCrop: 'cs.avatarCrop', bg: 'cs.bg', bgPhoto: 'cs.bgPhoto', pushKey: 'cs.pushKey', pushSubId: 'cs.pushSubId' };
@@ -33,7 +33,8 @@ const ICON = {
   gear: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>',
   user: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8.5" r="4"/><path d="M4.5 20a7.5 7.5 0 0 1 15 0"/></svg>',
   doc: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h5"/></svg>',
-  sun: '<svg class="sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.6" fill="#ffc12e"/><g stroke="#ffc12e" stroke-width="2.2" stroke-linecap="round"><path d="M12 1.8v2.6M12 19.6v2.6M1.8 12h2.6M19.6 12h2.6M4.8 4.8l1.8 1.8M17.4 17.4l1.8 1.8M4.8 19.2l1.8-1.8M17.4 6.6l1.8-1.8"/></g></svg>',
+  sun: '<svg class="sun" viewBox="0 0 100 100"><polygon points="46.1,0.7 53.8,40.6 75.9,24.5 61.8,45.9 85.5,49.2 61.0,55.2 80.7,83.3 53.9,58.4 53.5,97.0 45.0,60.9 17.0,82.7 38.8,53.8 13.6,47.9 39.8,44.9 17.9,17.9 46.1,40.4" fill="currentColor"/></svg>',
+  plus: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>',
   up: '<svg viewBox="0 0 22 14" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 11l7-7 7 7"/></svg>',
   down: '<svg viewBox="0 0 22 14" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 3l7 7 7-7"/></svg>',
   img: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zm2.5 4a1.8 1.8 0 1 0 0 3.6 1.8 1.8 0 0 0 0-3.6zM19 16.5l-4.4-5.2-3.6 4.3-2.3-2.6L5 17.6V19h14z"/></svg>',
@@ -46,7 +47,7 @@ const ICON = {
   send: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M3.4 20.4l17.5-7.5a1 1 0 0 0 0-1.8L3.4 3.6a1 1 0 0 0-1.4 1.1l1.9 6.3 9.1 1-9.1 1-1.9 6.3a1 1 0 0 0 1.4 1.1z"/></svg>',
 };
 const icon = (name, cls = '') => h('span', { class: `ic ${cls}`, html: ICON[name], 'aria-hidden': 'true', style: 'display:inline-grid;place-items:center' });
-const sun = () => h('span', { html: ICON.sun, style: 'display:inline-grid' });
+const sun = () => h('span', { html: ICON.sun, 'aria-hidden': 'true', style: 'display:inline-grid' });
 function avatarEl(cls = '') {
   const src = localStorage.getItem(LS.avatar);
   return h('div', { class: `avatar ${cls}` }, src ? h('img', { src, alt: '' }) : icon('user'));
@@ -77,8 +78,8 @@ const arr = (x) => (Array.isArray(x) ? x : []);
 const plural = (k, a, b, c) => { const m10 = k % 10, m100 = k % 100; return m10 === 1 && m100 !== 11 ? a : m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14) ? b : c; };
 
 // ---------- data helpers ----------
-const FOLDERS = 4; // folder colours .t1–.t4 in style.css
-const folderClass = (t) => `t${(S.cfg.types.indexOf(t) % FOLDERS) + 1}`;
+const FOLDERS = 6; // leather folder textures .t1–.t6 in style.css
+const folderClass = (t) => `t${(Math.max(0, S.cfg.types.indexOf(t)) % FOLDERS) + 1}`;
 const typeOf = (issue) => S.cfg.types.find((t) => issue.labels.some((l) => (l.name || l) === t.label));
 const statusOf = (issue) => {
   if (issue.state === 'closed') {
@@ -90,8 +91,11 @@ const statusOf = (issue) => {
   return 'queued';
 };
 const STATUS_RU = { queued: tr('в очереди'), working: tr('в работе'), photos: tr('жду фото'), question: tr('вопрос'), review: tr('на проверке'), done: tr('готово'), error: tr('ошибка'), stopped: tr('остановлено') };
-const STATUS_EMOJI = { queued: '⏳', working: '⚙️', photos: '📸', question: '❓', review: '👀', done: '✅', error: '⚠️', stopped: '⏹' };
-const chip = (st) => h('span', { class: `chip s-${st}` }, `${STATUS_EMOJI[st] || ''} ${STATUS_RU[st] || st}`);
+const chip = (st) => h('span', { class: `chip s-${st}` },
+  st === 'done'
+    ? h('span', { class: 'chip-ic', html: ICON.check, 'aria-hidden': 'true' })
+    : h('span', { class: 'chip-dot', 'aria-hidden': 'true' }),
+  STATUS_RU[st] || st);
 const studioIssues = () => S.issues.filter((i) => !i.pull_request && typeOf(i));
 
 function botData(body) {
@@ -255,36 +259,37 @@ function renderHome() {
   const working = open.filter((i) => ['working', 'queued'].includes(statusOf(i)));
   const attention = open.filter((i) => ATTN.includes(statusOf(i)));
 
-  const head = h('div', { class: 'card span-2 span-3-lg tap center-v', onclick: () => go('#/new') },
+  const head = h('div', { class: 'card head-card span-2 span-3-lg tap center-v', onclick: () => go('#/new') },
     h('div', { class: 'row', style: 'gap:12px' },
       h('div', { class: 'grow', style: 'min-width:0' },
         h('div', { class: 'stepper' }, h('span', { class: 'num' }, String(open.length)), h('span', { class: 'unit' }, plural(open.length, tr('задача'), tr('задачи'), tr('задач'))))),
       h('button', { class: 'btn grad head-btn', onclick: (e) => { e.stopPropagation(); go('#/new'); } }, tr('Кинуть текст'))));
-  const me = h('div', { class: 'card square tap desk-only', onclick: () => go('#/settings'), 'aria-label': tr('Настройки') }, avatarEl());
+  const me = h('div', { class: 'card square me-tile tap desk-only', onclick: () => go('#/settings'), 'aria-label': tr('Настройки') }, avatarEl());
 
   const live = liveCard(working[0], working.length);
 
-  const sections = S.cfg.types.map((t) => {
+  const sections = S.cfg.types.map((t, idx) => {
     const its = all.filter((x) => typeOf(x) === t);
     const c = (k) => its.filter((x) => statusOf(x) === k).length;
     const fresh = its.some((x) => x.state === 'open' && ATTN.includes(statusOf(x)));
-    return h('div', { class: 'card pad-lg tap', onclick: () => go(`#/s/${t.key}`) },
-      h('div', { class: 'kebab' }, h('i'), h('i'), h('i')),
-      h('div', { class: `folder ${folderClass(t)}` }),
-      h('div', { class: 'eyebrow', style: 'margin-top:22px' }, fresh ? tr('ЖДЁТ ТЕБЯ') : tr('РАЗДЕЛ')),
-      h('div', { class: 'big', style: 'font-size:clamp(21px,5.4vw,34px);white-space:pre-line' }, cfgText(t.shortName || t.label)),
+    return h('div', { class: `card pad-lg tap section-tile${fresh ? ' has-attn' : ''}`, onclick: () => go(`#/s/${t.key}`) },
+      h('div', { class: 'section-top' },
+        h('div', { class: `folder ${folderClass(t)}` }),
+        h('span', { class: 'index-num tile-idx', 'aria-hidden': 'true' }, `[${String(idx + 1).padStart(2, '0')}]`)),
+      h('div', { class: 'eyebrow' }, fresh ? tr('ЖДЁТ ТЕБЯ') : tr('РАЗДЕЛ')),
+      h('div', { class: 'big' }, cfgText(t.shortName || t.label)),
       h('div', { class: 'counts' },
         h('span', { title: tr('в работе') }, icon('gearSm'), String(c('working') + c('queued'))),
         h('span', { title: tr('на проверке') }, icon('eye'), String(c('review') + c('photos') + c('question'))),
         h('span', { title: tr('готово') }, icon('check'), String(c('done')))));
   });
   // the plus tile only fills the hole an odd number of sections leaves in the grid
-  const plusTile = S.cfg.types.length % 2 ? h('div', { class: 'card square tap', onclick: () => go('#/new'), 'aria-label': tr('Новая задача') }, h('div', { class: 'plus' })) : null;
+  const plusTile = S.cfg.types.length % 2 ? h('div', { class: 'card square plus-tile tap', onclick: () => go('#/new'), 'aria-label': tr('Новая задача') }, h('div', { class: 'plus' })) : null;
 
   const attn = attention.slice(0, 4).map((i) => {
     const st = statusOf(i);
     const verb = { photos: tr('нужны фото — промпты уже готовы'), question: tr('у агента вопрос'), review: tr('готово, **посмотри и ответь**'), error: tr('что-то сломалось, **нужен повтор**') }[st];
-    return h('div', { class: 'card span-2 span-2-lg pad-lg tap center-v', onclick: () => go(`#/t/${i.number}`) },
+    return h('div', { class: 'card attn-card span-2 span-2-lg pad-lg tap center-v', onclick: () => go(`#/t/${i.number}`) },
       h('div', { class: 'eyebrow' }, sun(), `${STATUS_RU[st]} · ${cfgText(typeOf(i).shortName || typeOf(i).label).replace(/\n/g, ' ')}`),
       h('p', { class: 'lead' }, h('b', null, i.title), ' — ', rich(verb)));
   });
@@ -296,7 +301,7 @@ function renderHome() {
 
   const recent = all.slice(0, 6);
   const recentCard = recent.length ? h('div', { class: 'card span-all pad-lg' },
-    h('div', { class: 'eyebrow' }, tr('ПОСЛЕДНИЕ ЗАДАЧИ')),
+    h('div', { class: 'eyebrow' }, sun(), tr('ПОСЛЕДНИЕ ЗАДАЧИ')),
     h('div', { class: 'list mt' }, recent.map(taskRow))) : null;
 
   mount(
@@ -313,18 +318,18 @@ function liveCard(issue, count) {
   if (issue) {
     const p = progressOf(issue.number);
     const stage = p ? p.stage : (statusOf(issue) === 'queued' ? null : isSolo(typeOf(issue)) ? typeOf(issue).key : 'scout');
-    const idx = stage ? Math.max(0, STEPS.indexOf(['fix', 'revise'].includes(stage) ? 'build' : stage)) : -1;
+    const idx = stage ? Math.max(0, STEPS.indexOf(['fix', 'revise'].includes(stage) ? 'build' : stage === 'photos_gen' ? 'plan' : stage)) : -1;
     sheet = h('div', { class: 'sheet' },
       h('div', { class: 'eyebrow' }, sun(), stage ? tr('АГЕНТ СЕЙЧАС') : tr('В ОЧЕРЕДИ')),
-      h('p', { class: 'lead', style: 'margin-top:8px' }, stage ? STEP_RU[stage] : tr('скоро начнёт'), ': ', h('b', null, issue.title)),
+      h('p', { class: 'lead' }, stage ? STEP_RU[stage] : tr('скоро начнёт'), ': ', h('b', null, issue.title)),
       isSolo(typeOf(issue)) ? null : h('div', { class: 'steps' }, STEPS.map((s, i) => h('i', { class: i < idx ? 'on' : i === idx ? 'now' : '' }))),
       count > 1 ? h('div', { class: 'small muted mt-s' }, tr('и ещё {n} в очереди', { n: count - 1 })) : null);
   } else {
     sheet = h('div', { class: 'sheet' },
       h('div', { class: 'eyebrow' }, sun(), greeting()),
-      h('p', { class: 'lead', style: 'margin-top:8px' }, tr('Сейчас '), h('b', null, tr('никто не работает')), tr(' — можно кидать новый текст :)')));
+      h('p', { class: 'lead' }, tr('Сейчас '), h('b', null, tr('никто не работает')), tr(' — можно кидать новый текст :)')));
   }
-  return h('div', { class: 'card live span-2 tap', onclick: () => (issue ? go(`#/t/${issue.number}`) : go('#/new')) }, h('div', { class: 'wash' }), clock, sheet);
+  return h('div', { class: `card live span-2 tap${issue ? '' : ' is-idle'}`, onclick: () => (issue ? go(`#/t/${issue.number}`) : go('#/new')) }, h('div', { class: 'wash' }), clock, sheet);
 }
 
 function taskRow(i) {
@@ -334,7 +339,7 @@ function taskRow(i) {
       h('div', { class: `folder small ${folderClass(t)}` }),
       h('div', { class: 'grow' },
         h('div', { class: 'task-title' }, i.title),
-        h('div', { class: 'row', style: 'gap:10px;margin-top:6px;flex-wrap:wrap' }, chip(statusOf(i)), h('span', { class: 'small muted' }, `#${i.number} · ${ago(i.updated_at)}`)))));
+        h('div', { class: 'row task-meta' }, chip(statusOf(i)), h('span', { class: 'small muted' }, `#${i.number} · ${ago(i.updated_at)}`)))));
 }
 
 // ---------- section ----------
@@ -345,19 +350,19 @@ function renderSection(key) {
   mount(
     topbar(cfgText(t.label), { back: '#/' }),
     h('div', { class: 'stack' },
-      h('div', { class: 'card pad-lg' },
-        h('div', { class: 'row', style: 'align-items:flex-end;gap:18px;flex-wrap:wrap' },
+      h('div', { class: 'card pad-lg section-hero' },
+        h('div', { class: 'row', style: 'align-items:center;gap:18px;flex-wrap:wrap' },
           h('div', { class: `folder ${folderClass(t)}` }),
-          h('div', { class: 'grow', style: 'min-width:180px' },
-            h('div', { class: 'eyebrow' }, tr('РАЗДЕЛ')),
+          h('div', { class: 'grow', style: 'min-width:170px' },
+            h('div', { class: 'eyebrow' }, sun(), tr('РАЗДЕЛ')),
             h('div', { class: 'big' }, cfgText(t.label)))),
         h('p', { class: 'lead' }, cfgText(t.formDescription)),
-        h('button', { class: 'btn grad block mt', onclick: () => go(`#/new/${t.key}`) }, h('span', { class: 'plus sm', style: 'filter:none;transform:scale(.6)' }), tr('Новая задача'))),
+        h('button', { class: 'btn grad block mt', onclick: () => go(`#/new/${t.key}`) }, icon('plus'), tr('Новая задача'))),
       its.length ? h('div', { class: 'list' }, its.map(taskRow)) : h('div', { class: 'card empty' }, tr('Здесь пока пусто.'))));
 }
 
 // ---------- new task ----------
-const eyeNote = (text) => h('span', { class: 'muted', style: 'text-transform:none;letter-spacing:0;font-weight:500' }, text);
+const eyeNote = (text) => h('span', { class: 'eye-note' }, text);
 /** Big either/or buttons; they switch in place, so the rest of the form stays as it is. */
 function pickSeg(options, value, onPick, label) {
   const btns = options.map((o) => h('button', { class: `opt ${o === value ? 'on' : ''}`, 'aria-pressed': String(o === value), onclick: () => {
@@ -370,10 +375,15 @@ function renderNew(typeKey) {
   const t = S.cfg.types.find((x) => x.key === typeKey) || null;
   const d = S.drafts[typeKey || '_'] || (S.drafts[typeKey || '_'] = { date: defaultDate(), topic: '', text: '', notes: '', format: null, spanish: null, photosMode: null, photos: [], refs: [], refsText: '' });
 
-  const typeSeg = h('div', { class: `seg ${S.cfg.types.length % 2 ? '' : 'two'}` }, S.cfg.types.map((x) => h('button', {
-    class: `opt ${t === x ? 'on' : ''}`,
-    onclick: () => { S.drafts[x.key] = { ...d, format: null, spanish: null, photosMode: d.photosPicked ? d.photosMode : null }; history.replaceState(null, '', `#/new/${x.key}`); renderNew(x.key); },
-  }, cfgText(x.label))));
+  const typeSeg = !t
+    ? h('div', { class: 'seg seg-picker' }, S.cfg.types.map((x, idx) => h('button', {
+      class: 'opt opt-section',
+      onclick: () => { S.drafts[x.key] = { ...d, format: null, spanish: null, photosMode: d.photosPicked ? d.photosMode : null }; history.replaceState(null, '', `#/new/${x.key}`); renderNew(x.key); },
+    }, h('span', { class: `folder small ${folderClass(x)}`, 'aria-hidden': 'true' }), h('span', { class: 'opt-lbl' }, cfgText(x.label)), h('span', { class: 'index-num', 'aria-hidden': 'true' }, `[${String(idx + 1).padStart(2, '0')}]`))))
+    : h('div', { class: 'seg seg-pills' }, S.cfg.types.map((x) => h('button', {
+      class: `opt ${t === x ? 'on' : ''}`,
+      onclick: () => { S.drafts[x.key] = { ...d, format: null, spanish: null, photosMode: d.photosPicked ? d.photosMode : null }; history.replaceState(null, '', `#/new/${x.key}`); renderNew(x.key); },
+    }, cfgText(x.label))));
 
   if (!t) {
     mount(topbar(tr('Новая задача'), { back: '#/' }),
@@ -486,12 +496,12 @@ const canAsk = (issue) => { // finished tasks too: a word under them puts them b
   const cs = S.comments.get(issue.number) || [];
   return ['review', 'done', 'stopped'].includes(statusOf(issue)) && cs.length > 0 && isBot(cs[cs.length - 1].body);
 };
-const boxStyle = 'padding:16px;border-radius:24px';
 const copyBtn = (text, label = tr('Скопировать'), { cls = 'soft', aria, onCopy } = {}) => h('button', { class: `btn ${cls} block mt-s`, style: 'min-height:48px;font-size:16px', 'aria-label': aria, onclick: async () => { if (await copy(text) && onCopy) onCopy(); } }, icon('copy'), label);
 
 const quoted = (x) => (/^[«"“]/.test(x) ? x : `«${x}»`);
 function ideasCard(d, issue, when) {
   const active = canAsk(issue);
+  const idxOf = (n) => `[${String(n).padStart(2, '0')}]`;
   const pick = (x) => async (e) => {
     const btn = e.currentTarget;
     document.querySelectorAll('.pick-idea').forEach((b) => { b.disabled = true; });
@@ -504,15 +514,15 @@ function ideasCard(d, issue, when) {
       h('div', { class: 'eyebrow' }, sun(), [tr('ИДЕИ'), d.name].filter(Boolean).join(' · ')),
       d.comment ? h('p', { class: 'lead pre' }, rich(d.comment)) : null,
       arr(d.ideas).length ? null : h('p', { class: 'muted', style: 'margin:8px 0 0' }, tr('Здесь пока пусто.')),
-      h('div', { class: 'stack mt' }, arr(d.ideas).map((x) => h('div', { class: 'card idea', style: boxStyle },
+      h('div', { class: 'stack mt' }, arr(d.ideas).map((x, i) => h('div', { class: 'idea idea-card' },
         h('div', { class: 'thread-top' },
-          h('span', { class: 'small muted name' }, h('b', null, String(x.n)), ` · ${x.title}`),
+          h('span', { class: 'name' }, h('span', { class: 'idx' }, idxOf(x.n ?? i + 1)), h('span', null, x.title || '')),
           x.goal ? h('span', { class: 'chip' }, cfgText(x.goal)) : null),
-        x.hook ? h('div', { class: 'thread-text pre' }, quoted(x.hook)) : null,
+        x.hook ? h('div', { class: 'idea-hook pre' }, quoted(x.hook)) : null,
         x.about ? h('p', { class: 'idea-about' }, x.about) : null,
-        x.why ? h('div', { class: 'thread-meta small muted' }, h('div', null, h('b', null, tr('Почему зайдёт: ')), x.why)) : null,
+        x.why ? h('div', { class: 'thread-meta' }, h('div', null, h('b', null, tr('Почему зайдёт: ')), x.why)) : null,
         originalBlock(x.source),
-        active ? h('button', { class: 'btn soft block mt-s pick-idea', style: 'min-height:48px;font-size:16px', 'aria-label': `${tr('Написать текст')}: ${x.title}`, onclick: pick(x) }, tr('Написать текст')) : null))),
+        active ? h('button', { class: 'btn soft block pick-idea', style: 'min-height:48px;font-size:16px', 'aria-label': `${tr('Написать текст')}: ${x.title}`, onclick: pick(x) }, tr('Написать текст')) : null))),
       when));
 }
 
@@ -524,7 +534,7 @@ function textCard(d, issue, when) {
   const unit = /сторис/i.test(format) ? 'Сторіс' : 'Слайд'; // the label the design form expects
   const slides = single ? list[0] : list.map((s, i) => (spoken ? s : `${unit} ${i + 1}\n${s}`)).join('\n\n');
   const label = (i) => `${spoken ? tr('Фраза') : unit === 'Сторіс' ? tr('Сторис') : tr('Слайд')} ${i + 1}`;
-  const choice = h('div', { class: 'hidden mt-s' }, h('div', { class: 'label' }, tr('Для кого дизайн?')),
+  const choice = h('div', { class: 'hidden mt' }, h('div', { class: 'label' }, tr('Для кого дизайн?')),
     h('div', { class: 'seg two mt-s' }, S.cfg.types.filter((x) => x.fields.some((f) => f.key === 'text')).map((x) => h('button', { class: 'opt', onclick: () => {
       const old = S.drafts[x.key];
       if (old && old.text && old.text !== slides && !confirm(tr('В этом разделе уже есть черновик. Заменить его?'))) return;
@@ -534,12 +544,17 @@ function textCard(d, issue, when) {
     } }, cfgText(x.label)))));
   return h('div', { class: 'card pad-lg' },
     h('div', { class: 'thread-top' },
-      h('div', { class: 'eyebrow name' }, sun(), [tr('ТЕКСТ'), d.name, d.idea_n ? `${tr('идея')} ${d.idea_n}` : ''].filter(Boolean).join(' · ')),
+      h('div', { class: 'eyebrow name' }, sun(), h('span', null, [tr('ТЕКСТ'), d.name, d.idea_n ? `${tr('идея')} ${d.idea_n}` : ''].filter(Boolean).join(' · '))),
       format ? h('span', { class: 'chip' }, cfgText(format)) : null),
     d.comment ? h('div', { class: 'notice' }, h('b', null, tr('Сверь перед публикацией: ')), rich(d.comment)) : null,
-    h('div', { class: 'stack mt' }, list.map((s, i) => h('div', { class: 'card', style: boxStyle }, single ? null : h('div', { class: 'label' }, label(i)), h('div', { class: `pre ${single ? '' : 'mt-s'}` }, withFills(s))))),
+    h('div', { class: 'stack mt' }, list.map((s, i) => h('div', { class: 'script-card' },
+      single ? null : h('div', { class: 'script-head' }, h('span', { class: 'index-num' }, `[${String(i + 1).padStart(2, '0')}]`), h('span', { class: 'label', style: 'padding-left:0' }, label(i))),
+      h('div', { class: 'pre' }, withFills(s))))),
     list.length ? copyBtn(slides, single || spoken || unit === 'Сторіс' ? tr('Скопировать текст') : tr('Скопировать слайды')) : h('p', { class: 'muted', style: 'margin:8px 0 0' }, tr('Здесь пока пусто.')),
-    d.caption ? h('div', { class: 'card mt', style: boxStyle }, h('div', { class: 'label' }, tr('Подпись к посту')), h('div', { class: 'pre mt-s' }, withFills(d.caption)), copyBtn(d.caption)) : null,
+    d.caption ? h('div', { class: 'script-card mt' },
+      h('div', { class: 'script-head' }, h('span', { class: 'label', style: 'padding-left:0' }, tr('Подпись к посту'))),
+      h('div', { class: 'pre' }, withFills(d.caption)),
+      copyBtn(d.caption)) : null,
     !list.length || spoken || /телеграм/i.test(format) ? null : h('button', { class: 'btn grad block mt', onclick: () => { choice.classList.toggle('hidden'); if (!choice.classList.contains('hidden')) choice.scrollIntoView({ block: 'center', behavior: 'smooth' }); } }, tr('Сделать дизайн')),
     choice,
     when);
@@ -556,11 +571,20 @@ function threadsIntent(text, topic) {
 const safeUrl = (u) => (/^https:\/\//i.test(u || '') ? u : null);
 function sourceLink(s) {
   if (!s) return null;
+  const heartSvg = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.4 4.6a5.4 5.4 0 0 0-7.7 0L12 5.3l-.7-.7a5.4 5.4 0 1 0-7.7 7.7l.7.7L12 20.6l7.7-7.6.7-.7a5.4 5.4 0 0 0 0-7.7z"/></svg>';
+  const replySvg = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.5 8.5 0 0 1-8.5 8.5 8.4 8.4 0 0 1-3.8-.9L3 21l1.9-5.7A8.4 8.4 0 0 1 4 11.5a8.5 8.5 0 1 1 17 0z"/></svg>';
   const num = (sign, x) => (Number.isFinite(x) ? `${sign} ${x.toLocaleString(locale())}` : null);
   const nick = s.nick ? `@${String(s.nick).replace(/^@/, '')}` : '';
   const text = [num('♥', s.likes), num('💬', s.replies)].filter(Boolean).join(' · ') || nick || tr('пример');
-  if (!/^https:\/\/(www\.)?(threads\.(com|net)|example\.com)\//i.test(s.url || '')) return h('span', { class: 'chip' }, text);
-  return h('a', { class: 'chip source', href: s.url, target: '_blank', rel: 'noopener', 'aria-label': `${tr('Открыть пример')}${nick && nick !== text ? ` ${nick}` : ''}: ${text}` }, text, icon('ext'));
+  const stats = [];
+  if (Number.isFinite(s.likes)) stats.push(h('span', { class: 'source-stat' }, h('span', { html: heartSvg, 'aria-hidden': 'true', style: 'display:inline-grid' }), s.likes.toLocaleString(locale())));
+  if (Number.isFinite(s.replies)) {
+    if (stats.length) stats.push(h('span', { class: 'source-sep', 'aria-hidden': 'true' }, '·'));
+    stats.push(h('span', { class: 'source-stat' }, h('span', { html: replySvg, 'aria-hidden': 'true', style: 'display:inline-grid' }), s.replies.toLocaleString(locale())));
+  }
+  const inner = stats.length ? stats : [nick || tr('пример')];
+  if (!/^https:\/\/(www\.)?(threads\.(com|net)|example\.com)\//i.test(s.url || '')) return h('span', { class: 'chip source' }, ...inner);
+  return h('a', { class: 'chip source', href: s.url, target: '_blank', rel: 'noopener', 'aria-label': `${tr('Открыть пример')}${nick && nick !== text ? ` ${nick}` : ''}: ${text}` }, ...inner, icon('ext'));
 }
 
 const FILL = /(\[[^[\]\n]+\])/; // [a place for your own word]
@@ -623,7 +647,7 @@ async function savePicture(file) {
 /** The real post our text grew from: its words, its numbers, and a link to check. */
 function originalBlock(s) {
   if (!s) return null;
-  if (!s.text) return h('div', { class: 'mt-s' }, sourceLink(s));
+  if (!s.text) return h('div', { class: 'original-only' }, sourceLink(s));
   return h('div', { class: 'original' },
     h('div', { class: 'label' }, tr('Оригинал, который залетел')),
     h('div', { class: 'pre' }, s.text),
@@ -643,25 +667,28 @@ function threadCard(p, i, issue, active, commentId) {
   const copyPart = (text, k) => copyBtn(text, undefined, { cls: 'grad', onCopy: () => taken(true), aria: chain ? tr('Скопировать тред {n}, часть {k}', { n, k: k + 1 }) : tr('Скопировать тред {n}', { n }) });
   const facts = [p.when && [tr('Когда: '), p.when], p.topic && [tr('Тема: '), p.topic]].filter(Boolean);
   const hints = [parts.some((x) => FILL.test(x)) && tr('Замени слова в [скобках] своими.'), chain && tr('Первую часть опубликуй, остальные добавь ответами по порядку.')].filter(Boolean);
+  const hasMeta = facts.length || p.why || p.source;
   const card = h('article', { class: 'card pad-lg thread', 'aria-label': `${tr('Тред')} ${n}` },
     h('div', { class: 'thread-top' },
-      h('span', { class: 'small muted name' }, h('b', null, String(n)), p.title ? ` · ${p.title}` : ''),
+      h('span', { class: 'name' }, h('span', { class: 'idx' }, `[${String(n).padStart(2, '0')}]`), p.title ? h('span', null, p.title) : null),
       p.kind ? h('span', { class: 'chip' }, cfgText(p.kind)) : null,
       p.lang === 'en' ? h('span', { class: 'chip', title: tr('на английском') }, 'EN') : null,
       h('button', { class: 'chip s-done taken-mark', 'aria-label': tr('Взято. Снять отметку'), onclick: () => taken(false) }, icon('check'), tr('взято'), h('span', { 'aria-hidden': 'true' }, '×'))),
-    chain ? parts.map((x, k) => h('div', { class: 'thread-part' }, h('div', { class: 'label' }, `${k + 1}/${parts.length}`), body(x), copyPart(x, k))) : parts.map(body),
+    chain ? parts.map((x, k) => h('div', { class: 'thread-part' }, h('div', { class: 'label' }, `${String(k + 1).padStart(2, '0')} / ${String(parts.length).padStart(2, '0')}`), body(x), copyPart(x, k))) : parts.map(body),
     chatScene(p.chat, `${commentId}-${n}`),
     p.visual ? h('div', { class: 'photo-note' }, h('b', null, tr('Фото или видео: ')), p.visual) : null,
-    h('div', { class: 'thread-meta small muted' },
-      facts.length ? h('div', null, facts.map(([k, v], j) => [j ? ' · ' : '', h('b', null, k), v])) : null,
-      p.why ? h('div', null, h('b', null, tr('Почему зайдёт: ')), p.why) : null),
-    originalBlock(p.source),
+    hasMeta ? h('div', { class: 'thread-foot' },
+      facts.length || p.why ? h('div', { class: 'thread-meta' },
+        facts.length ? h('div', null, facts.map(([k, v], j) => [j ? ' · ' : '', h('b', null, k), v])) : null,
+        p.why ? h('div', null, h('b', null, tr('Почему зайдёт: ')), p.why) : null) : null,
+      originalBlock(p.source)) : null,
     p.check ? h('div', { class: 'notice' }, h('b', null, tr('Сверь перед публикацией: ')), p.check) : null,
     hints.map((x) => h('div', { class: 'small muted mt-s' }, x)),
-    parts.length === 1 ? copyPart(parts[0], 0) : null,
-    h('div', { class: 'thread-btns' },
-      parts.length ? h('a', { class: 'btn soft', href: threadsIntent(parts[0], p.topic), target: '_blank', rel: 'noopener', onclick: () => { taken(true); if (FILL.test(parts[0])) toast(tr('Не забудь заменить слова в [скобках]'), 5000); } }, tr('Открыть в Threads'), icon('ext')) : null,
-      active ? h('button', { class: 'btn ghost', 'aria-label': tr('Поправить тред {n}', { n }), onclick: () => openComposer(issue, 'threads', `Тред ${n}: `) }, tr('Поправить')) : null));
+    h('div', { class: 'thread-actions' },
+      parts.length === 1 ? copyPart(parts[0], 0) : null,
+      h('div', { class: 'thread-btns' },
+        parts.length ? h('a', { class: 'btn soft', href: threadsIntent(parts[0], p.topic), target: '_blank', rel: 'noopener', onclick: () => { taken(true); if (FILL.test(parts[0])) toast(tr('Не забудь заменить слова в [скобках]'), 5000); } }, tr('Открыть в Threads'), icon('ext')) : null,
+        active ? h('button', { class: 'btn ghost', 'aria-label': tr('Поправить тред {n}', { n }), onclick: () => openComposer(issue, 'threads', `Тред ${n}: `) }, tr('Поправить')) : null)));
   try { card.classList.toggle('taken', !!localStorage.getItem(key)); } catch { /* storage is blocked */ }
   return card;
 }
@@ -777,25 +804,34 @@ function renderTask(n) {
   const datas = (cs || []).filter((c) => isBot(c.body)).map((c) => botData(c.body)).filter(Boolean);
   const delivery = [...datas].reverse().find((x) => x.kind === 'delivery');
   const progress = progressOf(n);
+  const chevSvg = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3.5L10.5 8 6 12.5"/></svg>';
 
-  const header = h('div', { class: 'card pad-lg' },
-    h('div', { class: 'row', style: 'gap:16px' },
+  const header = h('div', { class: 'card pad-lg task-head' },
+    h('div', { class: 'task-head-top' },
       h('div', { class: `folder small ${folderClass(t)}` }),
-      h('div', { class: 'grow' }, h('div', { class: 'row', style: 'gap:8px;flex-wrap:wrap' }, h('div', { class: 'eyebrow' }, cfgText(t.label)), chip(st)), h('div', { class: 'task-title', style: 'font-size:24px;margin-top:6px' }, issue.title))),
+      h('div', { class: 'grow' },
+        h('div', { class: 'task-head-meta' }, h('div', { class: 'eyebrow' }, cfgText(t.label)), chip(st)),
+        h('div', { class: 'task-head-title' }, issue.title))),
     st === 'working' || st === 'queued'
-      ? h('div', null,
+      ? h('div', { class: 'task-progress' },
         h('p', { class: 'lead' }, tr('Агент '), h('b', null, progress ? STEP_RU[progress.stage] || progress.stage : tr('скоро начнёт')), progress && progress.since ? ` · ${ago(progress.since)}` : ''),
         isSolo(t) ? h('p', { class: 'small muted', style: 'margin:8px 0 0' }, tr('Новая пачка занимает 4–6 минут, правка меньше минуты.')) : h('div', { class: 'steps' }, STEPS.map((s, i) => { const idx = progress ? STEPS.indexOf(['fix', 'revise'].includes(progress.stage) ? 'build' : progress.stage === 'photos_gen' ? 'plan' : progress.stage) : -1; return h('i', { class: i < idx ? 'on' : i === idx ? 'now' : '' }); })))
       : null,
     delivery && safeUrl(delivery.design?.edit_url || delivery.design?.view_url) ? h('a', { class: 'btn grad block mt', href: delivery.design.edit_url || delivery.design.view_url, target: '_blank', rel: 'noopener' }, tr('Открыть в Canva'), icon('ext')) : null);
 
-  const yourText = h('div', { class: 'card' },
-    h('details', { class: 'more' }, h('summary', null, isSolo(t) ? [tr('Твой запрос'), form.who].filter(Boolean).join(' · ') : `${tr('Твой текст')} · ${form.date || ''}${form.photosMode ? ' · ' + cfgText(form.photosMode).split(' — ')[0] : ''}`),
-      h('div', { class: 'pre mt', style: 'font-size:16px' }, form.text || form.ask || (isSolo(t) ? tr('Без темы: агент выбирает сам.') : '')),
-      form.search ? h('p', { class: 'lead small pre' }, h('b', null, tr('Искать: ')), form.search) : null,
-      form.notes ? h('p', { class: 'lead small' }, h('b', null, tr('Пожелания: ')), form.notes) : null,
-      form.refs ? h('div', null, h('p', { class: 'lead small' }, h('b', null, tr('Референсы: ')), form.refs.replace(/!\[[^\]]*\]\([^)]*\)/g, '').trim()), photosOf(form.refs, tr('Референс'))) : null,
-      photosOf(form.photos || '')));
+  const hasExtraMeta = form.search || form.notes || form.refs;
+  const yourText = h('div', { class: 'card folded-note' },
+    h('details', { class: 'more' },
+      h('summary', null,
+        h('span', { class: 'fold-chev', html: chevSvg, 'aria-hidden': 'true' }),
+        h('span', null, isSolo(t) ? [tr('Твой запрос'), form.who].filter(Boolean).join(' · ') : `${tr('Твой текст')} · ${form.date || ''}${form.photosMode ? ' · ' + cfgText(form.photosMode).split(' — ')[0] : ''}`)),
+      h('div', { class: 'folded-body' },
+        h('div', { class: 'pre' }, form.text || form.ask || (isSolo(t) ? tr('Без темы: агент выбирает сам.') : '')),
+        hasExtraMeta ? h('div', { class: 'folded-meta' },
+          form.search ? h('p', { class: 'pre' }, h('b', null, tr('Искать: ')), form.search) : null,
+          form.notes ? h('p', null, h('b', null, tr('Пожелания: ')), form.notes) : null,
+          form.refs ? h('div', null, h('p', null, h('b', null, tr('Референсы: ')), form.refs.replace(/!\[[^\]]*\]\([^)]*\)/g, '').trim()), photosOf(form.refs, tr('Референс'))) : null) : null,
+        photosOf(form.photos || ''))));
 
   const items = (cs || []).map((c) => (isBot(c.body) ? botCard(c, issue) : userBubble(c))).filter(Boolean);
   mount(
@@ -845,14 +881,17 @@ function remoteImg(u, num, gallery, idx) {
 
 function userBubble(c) {
   const text = stripMd(c.body);
-  return h('div', { style: 'display:grid' },
+  return h('div', { class: 'user-slip-wrap' },
     h('div', { class: 'bubble' }, text || null, photosOf(c.body)),
     h('div', { class: 'when' }, ago(c.created_at)));
 }
 
 function botCard(c, issue) {
   const d = botData(c.body);
-  const when = h('div', { class: 'small muted mt' }, ago(c.updated_at || c.created_at));
+  const when = h('div', { class: 'card-when' }, ago(c.updated_at || c.created_at));
+  const plain = (s) => String(s || '').replace(/^[\p{Extended_Pictographic}\u23F9\u26A0\u2705\uFE0F\u200D]+\s*/gu, '');
+  const chevSvg = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3.5L10.5 8 6 12.5"/></svg>';
+  const zoomSvg = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.8-3.8"/></svg>';
   if (!d) return h('div', { class: 'card' }, h('div', { class: 'pre' }, stripMd(c.body)), when);
   switch (d.kind) {
     case 'progress': {
@@ -865,17 +904,20 @@ function botCard(c, issue) {
         h('div', { class: 'eyebrow' }, sun(), d.edits ? tr('ФОТО ДЛЯ ПРАВОК') : tr('ПЛАН')),
         d.edits ? null : h('div', { class: 'big' }, `${d.slides} ${plural(d.slides, tr('слайд'), tr('слайда'), tr('слайдов'))}`),
         d.comment ? h('p', { class: 'lead pre' }, rich(d.comment)) : null,
-        d.references && d.references.length ? h('div', { class: 'mt' }, h('div', { class: 'label' }, tr('Референсы из Canva')),
-          h('ul', { class: 'refs' }, d.references.map((r) => h('li', null, h('b', null, r.slide ? `${r.slide}.` : '•'), h('span', null, `«${r.title || r.design_id}»${r.page ? tr(', стр. {n}', { n: r.page }) : ''}`, r.why ? h('span', { class: 'muted' }, ` — ${r.why}`) : null))))) : null,
-        d.photo_prompts && d.photo_prompts.length ? h('div', { class: 'stack mt' },
+        d.references && d.references.length ? h('div', { class: 'refs-block' }, h('div', { class: 'label' }, tr('Референсы из Canva')),
+          h('ul', { class: 'refs' }, d.references.map((r) => h('li', null,
+            h('span', { class: 'ref-idx' }, r.slide ? `[${String(r.slide).padStart(2, '0')}]` : '•'),
+            h('span', { class: 'ref-body' }, `«${r.title || r.design_id}»${r.page ? tr(', стр. {n}', { n: r.page }) : ''}`, r.why ? h('span', { class: 'muted' }, ` — ${r.why}`) : null))))) : null,
+        d.photo_prompts && d.photo_prompts.length ? h('div', { class: 'prompts-block' },
           h('div', { class: 'label' }, tr('Промпты для фото ({n})', { n: d.photo_prompts.length })),
-          d.photo_prompts.map((p, i) => h('div', { class: 'card', style: 'padding:16px;border-radius:24px' },
-            h('div', { class: 'row', style: 'margin-bottom:10px' },
-              h('div', { class: 'grow task-title', style: 'font-size:17px' }, `${tr('Фото')} ${p.n || i + 1}${p.slide ? ` · ${tr('слайд')} ${p.slide}` : ''}`),
+          d.photo_prompts.map((p, i) => h('div', { class: 'prompt-card' },
+            h('div', { class: 'prompt-tab-row' },
+              h('div', { class: 'folder-tab prompt-tab' }, `${tr('Фото')} ${p.n || i + 1}${p.slide ? ` · ${tr('слайд')} ${p.slide}` : ''}`),
               h('span', { class: 'aspect' }, p.aspect || '?')),
-            p.what ? h('div', { class: 'small muted', style: 'margin-bottom:10px' }, p.what) : null,
-            h('div', { class: 'prompt' }, p.prompt),
-            h('button', { class: 'btn soft block mt-s', style: 'min-height:48px;font-size:16px', onclick: () => copy(p.prompt) }, icon('copy'), tr('Скопировать'))))) : null,
+            h('div', { class: 'prompt-body' },
+              p.what ? h('p', { class: 'prompt-what' }, p.what) : null,
+              h('div', { class: 'prompt' }, p.prompt),
+              h('button', { class: 'btn soft block mt-s', style: 'min-height:48px;font-size:15.5px', onclick: () => copy(p.prompt) }, icon('copy'), tr('Скопировать')))))) : null,
         when);
     case 'ideas':
       return ideasCard(d, issue, when);
@@ -884,7 +926,11 @@ function botCard(c, issue) {
     case 'threads':
       return threadsCard(d, issue, when, c.id);
     case 'question':
-      return h('div', { class: 'card pad-lg' }, h('div', { class: 'eyebrow' }, sun(), tr('ВОПРОС')), h('p', { class: 'lead pre' }, h('b', null, d.question)), d.comment ? h('p', { class: 'lead small pre' }, rich(d.comment)) : null, when);
+      return h('div', { class: 'card pad-lg card-question' },
+        h('div', { class: 'eyebrow' }, sun(), tr('ВОПРОС')),
+        h('p', { class: 'question-text pre' }, d.question),
+        d.comment ? h('p', { class: 'lead small pre' }, rich(d.comment)) : null,
+        when);
     case 'delivery': {
       const gallery = [];
       if (d.grid) gallery.push({ label: tr('Все'), load: () => resolveFile(d.grid) });
@@ -895,7 +941,9 @@ function botCard(c, issue) {
       const grid = d.grid ? h('div', { class: 'preview mt', onclick: () => openLightbox(gallery, 0) }) : null;
       if (grid) {
         const mountGrid = (src) => {
-          grid.append(h('img', { src, alt: tr('превью слайдов') }), h('span', { class: 'preview-zoom-hint' }, tr('🔍 Увеличить')));
+          grid.append(
+            h('img', { src, alt: tr('превью слайдов') }),
+            h('span', { class: 'preview-zoom-hint' }, h('span', { html: zoomSvg, 'aria-hidden': 'true', style: 'display:inline-grid' }), plain(tr('🔍 Увеличить'))));
         };
         if (S.demo) mountGrid(d.grid.path);
         else S.gh.fileUrl(d.grid.path, d.grid.branch).then(mountGrid).catch(() => grid.append(h('div', { class: 'empty' }, tr('Превью не загрузилось'))));
@@ -903,25 +951,32 @@ function botCard(c, issue) {
       return h('div', { class: 'card pad-lg' },
         h('div', { class: 'eyebrow' }, sun(), tr('ВЕРСИЯ {n}', { n: d.round || 1 })),
         h('div', { class: 'big' }, tr('Готово, проверь')),
-        d.design && d.design.title ? h('p', { class: 'lead' }, '«', h('b', null, d.design.title), '»') : null,
+        d.design && d.design.title ? h('p', { class: 'delivery-sub' }, '«', h('b', null, d.design.title), '»') : null,
         grid,
-        d.slides && d.slides.length ? h('div', { class: 'row mt', style: 'gap:8px;flex-wrap:wrap' }, d.slides.map((s, i) => h('button', { class: 'chip', style: 'border:0;cursor:pointer', onclick: () => openLightbox(gallery, slideOffset + i) }, `${tr('слайд')} ${i + 1}`))) : null,
+        d.slides && d.slides.length ? h('div', { class: 'slide-pills' }, d.slides.map((s, i) => h('button', { class: 'slide-pill', onclick: () => openLightbox(gallery, slideOffset + i) }, `${tr('слайд')} ${i + 1}`))) : null,
         d.comment ? h('p', { class: 'lead pre' }, rich(d.comment)) : null,
-        d.blockers && d.blockers.length ? h('div', { class: 'mt' }, h('div', { class: 'label' }, tr('⚠️ Ревьюер ещё видит')), h('ul', { class: 'issue-list' }, d.blockers.map((x) => h('li', null, x)))) : null,
-        d.minor && d.minor.length ? h('details', { class: 'more mt' }, h('summary', null, tr('Мелкие замечания ({n})', { n: d.minor.length })), h('ul', { class: 'issue-list' }, d.minor.map((x) => h('li', null, x)))) : null,
-        d.rule_suggestions ? h('div', { class: 'card mt', style: 'padding:16px;border-radius:22px' }, h('div', { class: 'label' }, tr('📌 Новое правило?')), h('div', { class: 'pre small mt-s' }, d.rule_suggestions)) : null,
+        d.blockers && d.blockers.length ? h('div', { class: 'blockers-box' }, h('div', { class: 'eyebrow' }, h('span', { class: 'eyebrow-dot', 'aria-hidden': 'true' }), plain(tr('⚠️ Ревьюер ещё видит'))), h('ul', { class: 'issue-list' }, d.blockers.map((x) => h('li', null, x)))) : null,
+        d.minor && d.minor.length ? h('details', { class: 'minor-details' }, h('summary', null, h('span', { class: 'fold-chev', html: chevSvg, 'aria-hidden': 'true' }), h('span', null, tr('Мелкие замечания ({n})', { n: d.minor.length }))), h('ul', { class: 'issue-list' }, d.minor.map((x) => h('li', null, x)))) : null,
+        d.rule_suggestions ? h('div', { class: 'rule-suggest' }, h('div', { class: 'eyebrow' }, sun(), plain(tr('📌 Новое правило?'))), h('div', { class: 'pre small mt-s' }, d.rule_suggestions)) : null,
         safeUrl(d.design?.edit_url || d.design?.view_url) ? h('a', { class: 'btn soft block mt', href: d.design.edit_url || d.design.view_url, target: '_blank', rel: 'noopener' }, tr('Открыть в Canva'), icon('ext')) : null,
         when);
     }
     case 'error':
-      return h('div', { class: 'card pad-lg' }, h('div', { class: 'eyebrow' }, tr('⚠️ ОШИБКА'), d.stage ? ` · ${d.stage}` : ''), h('p', { class: 'lead pre' }, d.message || ''), when);
+      return h('div', { class: 'card pad-lg callout-wine card-error' },
+        h('div', { class: 'eyebrow' }, h('span', { class: 'eyebrow-dot', 'aria-hidden': 'true' }), plain(tr('⚠️ ОШИБКА')), d.stage ? ` · ${d.stage}` : ''),
+        h('p', { class: 'lead pre' }, d.message || ''),
+        when);
     case 'done': {
       const now = issue.state === 'closed' && (S.comments.get(issue.number) || []).at(-1)?.id === c.id; // not an earlier acceptance
-      return h('div', { class: 'card' }, h('div', { class: 'eyebrow' }, tr('✅ ПРИНЯТО')),
-        now ? h('p', { class: 'lead' }, isSolo(typeOf(issue)) ? tr('Задача закрыта. Тексты можно править и дальше.') : tr('Задача закрыта. Нужны правки? Жми «Правки» внизу: поменяю в этом же дизайне.')) : null, when);
+      return h('div', { class: 'card card-done' },
+        h('div', { class: 'eyebrow' }, h('span', { class: 'eyebrow-ic', html: ICON.check, 'aria-hidden': 'true' }), plain(tr('✅ ПРИНЯТО'))),
+        now ? h('p', { class: 'lead' }, isSolo(typeOf(issue)) ? tr('Задача закрыта. Тексты можно править и дальше.') : tr('Задача закрыта. Нужны правки? Жми «Правки» внизу: поменяю в этом же дизайне.')) : null,
+        when);
     }
     case 'stopped':
-      return h('div', { class: 'card' }, h('div', { class: 'eyebrow' }, tr('⏹ ОСТАНОВЛЕНО')), when);
+      return h('div', { class: 'card card-stopped' },
+        h('div', { class: 'eyebrow' }, h('span', { class: 'eyebrow-dot sq', 'aria-hidden': 'true' }), plain(tr('⏹ ОСТАНОВЛЕНО'))),
+        when);
     default:
       return h('div', { class: 'card' }, h('div', { class: 'pre' }, stripMd(c.body)), when);
   }
@@ -1286,9 +1341,9 @@ function openComposer(issue, mode, text = '') {
       sheet.remove();
     } catch (e) { btn.disabled = false; btn.replaceChildren(icon('send'), tr('Отправить')); toast(e.message, 5000); }
   } }, icon('send'), tr('Отправить'));
-  const sheet = h('div', { class: 'dock', style: 'display:block;bottom:max(12px,env(safe-area-inset-bottom));max-height:80vh;overflow:auto;border-radius:30px;padding:16px' },
-    h('div', { class: 'row' }, h('div', { class: 'grow task-title' }, title), h('button', { class: 'btn ghost', style: 'flex:none', onclick: () => { sheet.remove(); route(); } }, tr('Отмена'))),
-    h('div', { class: 'mt-s' }, ta), h('div', { class: 'mt' }, box), btn);
+  const sheet = h('div', { class: 'dock composer-sheet' },
+    h('div', { class: 'composer-head' }, h('div', { class: 'composer-title' }, title), h('button', { class: 'btn ghost', onclick: () => { sheet.remove(); route(); } }, tr('Отмена'))),
+    ta, box, btn);
   document.querySelectorAll('.dock').forEach((d) => d.remove());
   $app().append(sheet);
   ta.focus();
@@ -1322,7 +1377,7 @@ function renderLogin(err) {
   const noAuto = { autocomplete: 'off', autocapitalize: 'off', autocorrect: 'off', spellcheck: 'false' };
   const repo = h('input', { class: 'input', placeholder: tr('владелец/репозиторий'), value: localStorage.getItem(LS.repo) || '', ...noAuto });
   const token = h('input', { class: 'input', type: 'password', placeholder: 'github_pat_…', ...noAuto });
-  const show = h('button', { class: 'btn ghost', style: 'flex:none;padding:8px 4px;min-height:0', onclick: () => { token.type = token.type === 'password' ? 'text' : 'password'; show.textContent = token.type === 'password' ? tr('показать') : tr('скрыть'); } }, tr('показать'));
+  const show = h('button', { class: 'btn ghost', style: 'flex:none;padding:6px 10px;min-height:44px;font-size:15px', onclick: () => { token.type = token.type === 'password' ? 'text' : 'password'; show.textContent = token.type === 'password' ? tr('показать') : tr('скрыть'); } }, tr('показать'));
   const hint = h('p', { class: 'small', style: 'margin:0;color:var(--err)' });
   const btn = h('button', { class: 'btn grad block mt', onclick: async () => {
     const tok = cleanToken(token.value);
@@ -1357,8 +1412,8 @@ function renderLogin(err) {
     h('div', { style: 'max-width:560px;margin:0 auto' },
       topbar(h('span', null, tr('Студия'), h('span', { class: 'soft' }, tr(' контента')))),
       h('div', { class: 'stack' },
-        h('div', { class: 'card live', style: 'min-height:292px' }, h('div', { class: 'wash' }), h('div', { class: 'clock' }, tr('Привет')),
-          h('div', { class: 'sheet' }, h('div', { class: 'eyebrow' }, sun(), tr('ОДИН РАЗ НА УСТРОЙСТВЕ')), h('p', { class: 'lead', style: 'margin-top:8px' }, tr('Подключи '), h('b', null, tr('GitHub-токен')), tr(' — он хранится только в этом браузере.')))),
+        h('div', { class: 'card live is-login' }, h('div', { class: 'wash' }), h('div', { class: 'clock' }, tr('Привет')),
+          h('div', { class: 'sheet' }, h('div', { class: 'eyebrow' }, sun(), tr('ОДИН РАЗ НА УСТРОЙСТВЕ')), h('p', { class: 'lead' }, tr('Подключи '), h('b', null, tr('GitHub-токен')), tr(' — он хранится только в этом браузере.')))),
         err ? h('div', { class: 'card' }, h('p', { class: 'lead', style: 'margin:0;color:var(--err)' }, err)) : null,
         h('div', { class: 'card pad-lg stack' },
           h('div', { class: 'field' }, h('label', null, tr('Репозиторий')), repo),
@@ -1383,12 +1438,18 @@ function cleanToken(value) {
 }
 
 const BG_PRESETS = [
-  { id: 'default', label: tr('Стандарт'), style: 'background:linear-gradient(145deg,#e4e4e6,#f4f4f6)' },
-  { id: 'silk', label: tr('Тёплый шёлк'), style: 'background:linear-gradient(145deg,#ffe6d5,#f9d8ea,#e4e9f5)' },
-  { id: 'lavender', label: tr('Лаванда'), style: 'background:linear-gradient(145deg,#dfd8ff,#ffdce8)' },
-  { id: 'mint', label: tr('Мята'), style: 'background:linear-gradient(145deg,#d2f3e8,#dcebff)' },
-  { id: 'midnight', label: tr('Полночь'), dark: true, style: 'background:linear-gradient(145deg,#0d1122,#26214d)' },
+  { id: 'default', label: tr('Бумага'), style: 'background:#eee7db url(img/paper.webp) center/cover' },
+  { id: 'satin', label: tr('Винный шёлк'), dark: true, style: 'background:#35060f url(img/satin.webp) center/cover' },
+  { id: 'linen', label: tr('Лён'), style: 'background:#e7dfd1 url(img/linen.webp) center/cover' },
+  { id: 'pink', label: tr('Пудровый'), style: 'background:linear-gradient(155deg,#f0dce0,#dfb9c2)' },
+  { id: 'midnight', label: tr('Винная ночь'), dark: true, style: 'background:radial-gradient(circle at 25% 20%,#5a1020,#19070b 75%)' },
 ];
+const LEGACY_BG = { silk: 'satin', lavender: 'pink', mint: 'linen' };
+const resolveBg = (id, hasPhoto) => {
+  if (id === 'photo' && hasPhoto) return 'photo';
+  const mapped = LEGACY_BG[id] || id;
+  return BG_PRESETS.some((p) => p.id === mapped) ? mapped : 'default';
+};
 
 function resizeImageDataUrl(file, { maxSide = 1200, square = false, quality = 0.82 } = {}) {
   return new Promise((resolve, reject) => {
@@ -1483,7 +1544,7 @@ function openAvatarCropper(file) {
   const sheet = h('div', { class: 'crop-sheet', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'crop-title', tabindex: '-1' },
     stage,
     h('div', { class: 'crop-side' },
-      h('div', { class: 'task-title', id: 'crop-title' }, tr('Фото профиля')),
+      h('div', { class: 'crop-title', id: 'crop-title' }, tr('Фото профиля')),
       h('div', { class: 'small muted', id: 'crop-hint' }, tr('Двигай фото, меняй масштаб щипком или ползунком')),
       h('div', { class: 'crop-zoom' }, icon('img'), slider, icon('img', 'lg')),
       h('div', { class: 'crop-btns' }, h('button', { class: 'btn soft', onclick: () => close() }, tr('Отмена')), okBtn)));
@@ -1877,14 +1938,14 @@ async function unsubscribeOnLogout() {
 function pushCard() {
   const st = PUSH.status;
   const head = (badge) => h('div', { class: 'row', style: 'justify-content:space-between;gap:10px' },
-    h('div', { class: 'eyebrow' }, tr('УВЕДОМЛЕНИЯ')),
+    h('div', { class: 'eyebrow' }, sun(), tr('УВЕДОМЛЕНИЯ')),
     badge || null);
   const note = (text) => h('p', { class: 'lead', style: 'margin-top:8px' }, text);
 
   if (st === 'on') {
     const btn = h('button', { class: 'btn soft block mt', onclick: () => disablePush(btn) }, tr('Выключить'));
     return h('div', { id: 'push-card', class: 'card pad-lg' },
-      head(h('span', { class: 'chip s-done' }, tr('включены'))),
+      head(h('span', { class: 'chip s-done' }, h('span', { class: 'chip-ic', html: ICON.check, 'aria-hidden': 'true' }), tr('включены'))),
       note(tr('Придут на телефон, когда агент закончит или спросит тебя.')),
       btn);
   }
@@ -1897,7 +1958,7 @@ function pushCard() {
   }
   if (st === 'denied') {
     return h('div', { id: 'push-card', class: 'card pad-lg' },
-      head(h('span', { class: 'chip s-error' }, tr('выключены'))),
+      head(h('span', { class: 'chip s-error' }, h('span', { class: 'chip-dot', 'aria-hidden': 'true' }), tr('выключены'))),
       note(tr('Разрешение не выдано. На iPhone открой Настройки → Уведомления → Студия и включи «Допуск уведомлений».')));
   }
   if (st === 'need-pwa') {
@@ -1927,8 +1988,8 @@ function renderSettings() {
     initPush({ force: PUSH.ready });
   }
   const theme = localStorage.getItem(LS.theme) || 'auto';
-  const bg = localStorage.getItem(LS.bg) || 'default';
   const bgPhoto = localStorage.getItem(LS.bgPhoto);
+  const bg = resolveBg(localStorage.getItem(LS.bg) || 'default', !!bgPhoto);
   const hasAvatar = !!localStorage.getItem(LS.avatar);
 
   const avatarInput = h('input', {
@@ -1958,8 +2019,8 @@ function renderSettings() {
   });
 
   const photoSwatch = h('button', {
-    class: `bg-swatch ${bg === 'photo' && bgPhoto ? 'on dark-lbl' : ''}`,
-    style: bgPhoto ? `background-image:url(${bgPhoto})` : 'background:linear-gradient(145deg,#ffb15e,#f47aa3,#5366ff)',
+    class: `bg-swatch ${bg === 'photo' && bgPhoto ? 'on dark-lbl' : 'dark-lbl'}`,
+    style: bgPhoto ? `background-image:url(${bgPhoto})` : 'background:linear-gradient(145deg,#d9c5a8,#b36a76,#5b1019)',
     onclick: () => (bgPhoto && bg !== 'photo' ? (localStorage.setItem(LS.bg, 'photo'), applyTheme(), renderSettings()) : bgInput.click()),
   }, h('span', null, bgPhoto ? tr('Своё фото') : tr('+ Своё фото')));
 
@@ -1967,10 +2028,10 @@ function renderSettings() {
     topbar(tr('Настройки'), { back: '#/' }),
     h('div', { class: 'stack' },
       h('div', { class: 'card pad-lg' },
-        h('div', { class: 'row', style: 'gap:18px' }, avatarEl(),
+        h('div', { class: 'row', style: 'gap:16px' }, avatarEl(),
           h('div', { class: 'grow', style: 'min-width:0' },
             h('div', { class: 'eyebrow' }, S.demo ? tr('ДЕМО') : tr('ПОДКЛЮЧЕНО')),
-            h('div', { class: 'task-title ellipsis' }, S.demo ? 'demo/content-studio' : S.gh.repo))),
+            h('div', { class: 'settings-repo ellipsis' }, S.demo ? 'demo/content-studio' : S.gh.repo))),
         h('div', { class: 'btn-row mt' },
           avatarInput,
           h('button', { class: 'btn soft sm', id: 'avatar-pick', onclick: () => avatarInput.click() }, hasAvatar ? tr('Сменить фото') : tr('Загрузить фото')),
@@ -1981,7 +2042,7 @@ function renderSettings() {
       h('div', { class: 'field' }, h('label', null, tr('Тема')),
         h('div', { class: 'seg' }, [['auto', tr('Как в системе')], ['light', tr('Светлая')], ['dark', tr('Тёмная')]].map(([k, l]) => h('button', { class: `opt ${theme === k ? 'on' : ''}`, onclick: () => { localStorage.setItem(LS.theme, k); applyTheme(); renderSettings(); } }, l)))),
       h('div', { class: 'card pad-lg' },
-        h('div', { class: 'eyebrow' }, tr('ФОН ПРИЛОЖЕНИЯ')),
+        h('div', { class: 'eyebrow' }, sun(), tr('ФОН ПРИЛОЖЕНИЯ')),
         h('div', { class: 'bg-grid mt' },
           BG_PRESETS.map((p) => h('button', {
             class: `bg-swatch ${bg === p.id ? 'on' : ''} ${p.dark ? 'dark-lbl' : ''}`,
@@ -1994,7 +2055,7 @@ function renderSettings() {
           h('button', { class: 'btn soft sm', onclick: () => bgInput.click() }, bgPhoto ? tr('Загрузить другое фото фона') : tr('Выбрать фото из галереи')),
           bgPhoto ? h('button', { class: 'btn ghost sm', onclick: () => { localStorage.removeItem(LS.bgPhoto); localStorage.setItem(LS.bg, 'default'); applyTheme(); toast(tr('Возвращён стандартный фон')); renderSettings(); } }, tr('Сбросить')) : null)),
       h('div', { class: 'card pad-lg' },
-        h('div', { class: 'eyebrow' }, tr('ПРАВИЛА СТУДИИ')),
+        h('div', { class: 'eyebrow' }, sun(), tr('ПРАВИЛА СТУДИИ')),
         h('p', { class: 'lead', style: 'margin-top:8px' }, tr('Правила дизайна, шрифтов и брендов из папки '), h('b', null, 'rules/'), tr(' — можно читать и править прямо здесь.')),
         h('button', { class: 'btn grad block mt', onclick: () => go('#/rules') }, icon('doc'), tr('Открыть правила')),
         S.demo ? null : h('a', { class: 'btn soft block mt-s', href: `https://github.com/${S.gh.repo}/issues`, target: '_blank', rel: 'noopener' }, tr('Все задачи на GitHub'), icon('ext'))),
@@ -2013,16 +2074,18 @@ function renderRules() {
       h('div', { class: 'stack' },
         h('div', { class: 'card' }, h('p', { class: 'lead small', style: 'margin:0' }, tr('Нажми на файл, чтобы посмотреть или отредактировать. Изменения сохраняются прямо в твой приватный репозиторий.'))),
         sorted.length
-          ? h('div', { class: 'list' }, sorted.map((f) => h('div', { class: 'card tap', onclick: () => go(`#/rules/${encodeURIComponent(f.name)}`) },
-            h('div', { class: 'row' },
+          ? h('div', { class: 'list' }, sorted.map((f, i) => h('div', { class: 'card tap', onclick: () => go(`#/rules/${encodeURIComponent(f.name)}`) },
+            h('div', { class: 'rule-row' },
               h('div', { class: 'rule-icon' }, icon('doc')),
               h('div', { class: 'grow', style: 'min-width:0' },
-                h('div', { class: 'task-title ellipsis' }, f.name),
-                h('div', { class: 'small muted mt-s' }, f.size ? `${Math.max(1, Math.round(f.size / 1024))} ${tr('КБ')} · rules/${f.name}` : `rules/${f.name}`))))))
-          : h('div', { class: 'card empty' }, tr('Папка rules/ пуста.'))));
+                h('div', { class: 'rule-idx' }, `[${String(i + 1).padStart(2, '0')}]`),
+                h('div', { class: 'rule-name ellipsis' }, f.name),
+                h('div', { class: 'small muted mt-s' }, f.size ? `${Math.max(1, Math.round(f.size / 1024))} ${tr('КБ')} · rules/${f.name}` : `rules/${f.name}`)),
+              h('span', { class: 'rule-chev', html: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3.5L10.5 8 6 12.5"/></svg>', 'aria-hidden': 'true' })))))
+          : h('div', { class: 'card empty-editorial' }, sun(), h('div', null, tr('Папка rules/ пуста.')))));
   }).catch((e) => {
     if (currentRoute().name !== 'rules') return;
-    mount(topbar(tr('Правила'), { back: '#/settings' }), h('div', { class: 'card pad-lg' }, h('div', { class: 'eyebrow' }, tr('⚠️ ОШИБКА')), h('p', { class: 'lead' }, tr('Не удалось загрузить rules/: {e}', { e: e.message }))));
+    mount(topbar(tr('Правила'), { back: '#/settings' }), h('div', { class: 'card pad-lg callout-wine card-error' }, h('div', { class: 'eyebrow' }, h('span', { class: 'eyebrow-dot', 'aria-hidden': 'true' }), tr('⚠️ ОШИБКА').replace(/^[\p{Extended_Pictographic}\u26A0\uFE0F\u200D]+\s*/gu, '')), h('p', { class: 'lead' }, tr('Не удалось загрузить rules/: {e}', { e: e.message }))));
   });
 }
 
@@ -2058,25 +2121,30 @@ function renderRuleFile(name) {
       topbar(name, { back: '#/rules' }),
       h('div', { class: 'stack' },
         h('div', { class: 'card pad-lg' },
-          h('div', { class: 'eyebrow mb' }, path),
+          h('div', { class: 'eyebrow mb' }, sun(), path),
           ta)),
       h('div', { class: 'dock' }, saveBtn));
   }).catch((e) => {
     if (currentRoute().name !== 'rule') return;
-    mount(topbar(name, { back: '#/rules' }), h('div', { class: 'card pad-lg' }, h('div', { class: 'eyebrow' }, tr('⚠️ ОШИБКА')), h('p', { class: 'lead' }, tr('Не удалось открыть {path}: {e}', { path, e: e.message }))));
+    mount(topbar(name, { back: '#/rules' }), h('div', { class: 'card pad-lg callout-wine card-error' }, h('div', { class: 'eyebrow' }, h('span', { class: 'eyebrow-dot', 'aria-hidden': 'true' }), tr('⚠️ ОШИБКА').replace(/^[\p{Extended_Pictographic}\u26A0\uFE0F\u200D]+\s*/gu, '')), h('p', { class: 'lead' }, tr('Не удалось открыть {path}: {e}', { path, e: e.message }))));
   });
 }
 
 function renderFatal(e) {
-  mount(topbar(tr('Студия')), h('div', { class: 'card pad-lg' }, h('div', { class: 'eyebrow' }, tr('⚠️ ОШИБКА')), h('p', { class: 'lead pre' }, String(e.message || e)), h('button', { class: 'btn grad block mt', onclick: () => location.reload() }, tr('Обновить'))));
+  mount(
+    topbar(tr('Студия')),
+    h('div', { class: 'card pad-lg callout-wine card-error' },
+      h('div', { class: 'eyebrow' }, h('span', { class: 'eyebrow-dot', 'aria-hidden': 'true' }), tr('⚠️ ОШИБКА').replace(/^[\p{Extended_Pictographic}\u26A0\uFE0F\u200D]+\s*/gu, '')),
+      h('p', { class: 'lead pre' }, String(e.message || e)),
+      h('button', { class: 'btn soft block mt', onclick: () => location.reload() }, tr('Обновить'))));
 }
 
 function applyTheme() {
   const root = document.documentElement;
   const t = localStorage.getItem(LS.theme);
   if (t === 'light' || t === 'dark') root.dataset.theme = t; else delete root.dataset.theme;
-  const bg = localStorage.getItem(LS.bg) || 'default';
   const bgPhoto = localStorage.getItem(LS.bgPhoto);
+  const bg = resolveBg(localStorage.getItem(LS.bg) || 'default', !!bgPhoto);
   if (bg === 'photo' && bgPhoto) {
     root.dataset.bg = 'photo';
     root.style.setProperty('--bg-photo', `url("${bgPhoto}")`);
@@ -2105,7 +2173,7 @@ async function applyPhotoTone(src) {
   // a light veil over the whole photo; whatever is still missing goes right behind the text
   const scrim = Math.min(m.veil, 0.25);
   const pill = 1 - (1 - m.veil) / (1 - scrim);
-  const rgb = m.tone === 'light' ? '246, 246, 250' : '10, 12, 20';
+  const rgb = m.tone === 'light' ? '247, 241, 233' : '26, 15, 16';
   root.dataset.tone = m.tone;
   if (pill > 0.01) delete root.dataset.calm; else root.dataset.calm = '';
   root.style.setProperty('--bg-scrim', `rgba(${rgb}, ${scrim.toFixed(2)})`);
@@ -2134,8 +2202,8 @@ async function measurePhoto(src) {
     }
     return 0.9;
   };
-  const dark = veilFor([10, 12, 20], (l) => l < 0.15); // under #f2f2f7 text
-  const light = veilFor([246, 246, 250], (l) => l > 0.37); // under #3a3a42 text
+  const dark = veilFor([26, 15, 16], (l) => l < 0.15); // under #f2f2f7 text
+  const light = veilFor([247, 241, 233], (l) => l > 0.37); // under #3a3a42 text
   return dark <= light ? { tone: 'dark', veil: dark } : { tone: 'light', veil: light };
 }
 
